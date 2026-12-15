@@ -7,7 +7,7 @@
 | TASK-002 | 0.2.0 Academic Core | Pruebas Linux aprobadas · revisión de dispositivo pendiente |
 | TASK-003 | 0.3.0 Organization | Agenda y actividades probadas en Linux · recordatorios y edición de series pendientes |
 | TASK-004 | 0.4.0 Performance | Motor e historial aprobados en Linux · recuperación informativa y vínculos pendientes |
-| TASK-005 | 0.5.0 Knowledge | Pendiente |
+| TASK-005 | 0.5.0 Knowledge | Repositorio y PROOF probados en Linux · selectores móviles y adjuntos de bandeja pendientes |
 | TASK-006 | 0.6.0 Continuity | Pendiente |
 | TASK-007 | 0.7.0 Experience | Pendiente |
 | TASK-008 | 1.0.0-beta.1 y estabilización de 1.0.0-rc.1 | Pendiente |

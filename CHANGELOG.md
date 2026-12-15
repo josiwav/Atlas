@@ -1,6 +1,12 @@
 # Cambios
 
-## En desarrollo · 0.4.0
+## En desarrollo · 0.5.0
+
+- Biblioteca privada con importación, archivos deduplicados, historiales de
+  versiones, vínculos y papelera recuperable.
+- Checklist manual PROOF con fuente versionada, ubicación y evidencia.
+
+## 0.4.0 · Calificaciones
 
 - Cálculo exacto por puntos y pesos. Cobertura, rendimiento, simulación de metas
   y registro cualitativo.

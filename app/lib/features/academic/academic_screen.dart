@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../grades/grade_repository.dart';
 import '../grades/grades_screen.dart';
+import '../library/library_repository.dart';
+import '../library/library_screen.dart';
 import 'academic.dart';
 import 'academic_repository.dart';
 
@@ -10,11 +12,13 @@ class AcademicScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.grades,
+    required this.library,
     required this.onSettings,
   });
 
   final AcademicRepository repository;
   final GradeRepository grades;
+  final LibraryRepository library;
   final VoidCallback onSettings;
 
   @override
@@ -252,6 +256,18 @@ class _AcademicScreenState extends State<AcademicScreen> {
                     ),
                   ),
                 ),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => LibraryLinksScreen(
+                      repository: widget.library,
+                      enrollment: item.id,
+                      editable: !period.archived,
+                    ),
+                  ),
+                ),
+                child: const Text('Documentos de la materia'),
               ),
               if (!period.archived)
                 OutlinedButton(

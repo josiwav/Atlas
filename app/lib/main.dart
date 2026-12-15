@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
 import 'core/storage/atlas_database.dart';
@@ -7,6 +11,8 @@ import 'core/theme/atlas_theme.dart';
 import 'features/academic/academic_repository.dart';
 import 'features/academic/academic_screen.dart';
 import 'features/grades/grade_repository.dart';
+import 'features/library/library_repository.dart';
+import 'features/library/library_screen.dart';
 import 'features/organization/organization_repository.dart';
 import 'features/organization/organization_screen.dart';
 import 'features/settings/settings_repository.dart';
@@ -25,16 +31,19 @@ class AtlasBootstrap extends StatefulWidget {
 }
 
 class _AtlasBootstrapState extends State<AtlasBootstrap> {
-  late Future<AtlasDatabase> _startup = _open();
+  late Future<(AtlasDatabase, Directory)> _startup = _open();
   AtlasDatabase? _database;
 
-  Future<AtlasDatabase> _open() async {
-    final database = await AtlasDatabase.openPrivate();
+  Future<(AtlasDatabase, Directory)> _open() async {
+    final root = await getApplicationSupportDirectory();
+    final database = AtlasDatabase.open(
+      File(p.join(root.path, 'atlas.sqlite')),
+    );
     final repository = LocalSettingsRepository(database);
     try {
       await repository.read();
       _database = database;
-      return database;
+      return (database, root);
     } catch (_) {
       await database.close();
       rethrow;
@@ -49,16 +58,20 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<AtlasDatabase>(
+    return FutureBuilder<(AtlasDatabase, Directory)>(
       future: _startup,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          final database = snapshot.requireData;
+          final (database, root) = snapshot.requireData;
           return AtlasApp(
             settings: LocalSettingsRepository(database),
             academic: AcademicRepository(database),
             organization: OrganizationRepository(database),
             grades: GradeRepository(database),
+            library: LibraryRepository(
+              database,
+              BlobStore(Directory(p.join(root.path, 'assets'))),
+            ),
           );
         }
         return MaterialApp(
@@ -107,12 +120,14 @@ class AtlasApp extends StatefulWidget {
     required this.academic,
     required this.organization,
     required this.grades,
+    required this.library,
   });
 
   final SettingsRepository settings;
   final AcademicRepository academic;
   final OrganizationRepository organization;
   final GradeRepository grades;
+  final LibraryRepository library;
 
   @override
   State<AtlasApp> createState() => _AtlasAppState();
@@ -147,6 +162,7 @@ class _AtlasAppState extends State<AtlasApp> {
               academic: widget.academic,
               organization: widget.organization,
               grades: widget.grades,
+              library: widget.library,
               onSettings: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) =>
@@ -166,12 +182,14 @@ class _MobileNavigation extends StatefulWidget {
     required this.academic,
     required this.organization,
     required this.grades,
+    required this.library,
     required this.onSettings,
   });
 
   final AcademicRepository academic;
   final OrganizationRepository organization;
   final GradeRepository grades;
+  final LibraryRepository library;
   final VoidCallback onSettings;
 
   @override
@@ -193,17 +211,24 @@ class _MobileNavigationState extends State<_MobileNavigation> {
         icon: Icon(Icons.school_outlined),
         label: 'Materias',
       ),
+      NavigationDestination(
+        icon: Icon(Icons.folder_outlined),
+        label: 'Biblioteca',
+      ),
     ];
     final body = switch (destination) {
       0 || 1 => OrganizationScreen(
         key: ValueKey(destination),
         academic: widget.academic,
         repository: widget.organization,
+        library: widget.library,
         home: destination == 0,
       ),
+      3 => LibraryScreen(repository: widget.library),
       _ => AcademicScreen(
         repository: widget.academic,
         grades: widget.grades,
+        library: widget.library,
         onSettings: widget.onSettings,
       ),
     };

@@ -2,20 +2,14 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../features/academic/academic_schema.dart';
 import '../../features/grades/grade_schema.dart';
+import '../../features/library/library_schema.dart';
 import '../../features/organization/organization_schema.dart';
 
 class AtlasDatabase extends GeneratedDatabase {
   AtlasDatabase(super.executor);
-
-  static Future<AtlasDatabase> openPrivate() async {
-    final directory = await getApplicationSupportDirectory();
-    return AtlasDatabase.open(File(p.join(directory.path, 'atlas.sqlite')));
-  }
 
   factory AtlasDatabase.open(File file) => AtlasDatabase(
     NativeDatabase.createInBackground(
@@ -28,7 +22,7 @@ class AtlasDatabase extends GeneratedDatabase {
   );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -48,6 +42,7 @@ class AtlasDatabase extends GeneratedDatabase {
       await createAcademicSchema(this);
       await createOrganizationSchema(this);
       await createGradeSchema(this);
+      await createLibrarySchema(this);
     }),
     onUpgrade: (_, from, to) => transaction(() async {
       if (from == 1) {
@@ -63,6 +58,9 @@ class AtlasDatabase extends GeneratedDatabase {
       }
       if (from < 5) {
         await createGradeSchema(this);
+      }
+      if (from < 6) {
+        await createLibrarySchema(this);
       }
     }),
   );

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:atlas/core/storage/atlas_database.dart';
 import 'package:atlas/features/academic/academic_repository.dart';
 import 'package:atlas/features/grades/grade_repository.dart';
+import 'package:atlas/features/library/library_repository.dart';
 import 'package:atlas/features/organization/organization_repository.dart';
 import 'package:drift/native.dart';
 import 'package:atlas/features/settings/settings_repository.dart';
@@ -76,12 +77,15 @@ void main() {
     final settings = MemorySettings();
     final database = AtlasDatabase(NativeDatabase.memory());
     addTearDown(database.close);
+    final assets = Directory.systemTemp.createTempSync('atlas-theme-assets-');
+    addTearDown(() => assets.delete(recursive: true));
     await tester.pumpWidget(
       AtlasApp(
         settings: settings,
         academic: AcademicRepository(database),
         organization: OrganizationRepository(database),
         grades: GradeRepository(database),
+        library: LibraryRepository(database, BlobStore(assets)),
       ),
     );
     await tester.tap(find.byTooltip('Apariencia'));

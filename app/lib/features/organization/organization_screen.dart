@@ -4,6 +4,8 @@ import 'package:timezone/timezone.dart' as tz;
 import '../academic/academic.dart';
 import '../academic/academic_repository.dart';
 import '../academic/academic_screen.dart';
+import '../library/library_repository.dart';
+import '../library/library_screen.dart';
 import 'activity.dart';
 import 'calendar.dart';
 import 'organization_repository.dart';
@@ -13,10 +15,12 @@ class OrganizationScreen extends StatefulWidget {
     super.key,
     required this.academic,
     required this.repository,
+    required this.library,
     required this.home,
   });
   final AcademicRepository academic;
   final OrganizationRepository repository;
+  final LibraryRepository library;
   final bool home;
 
   @override
@@ -129,6 +133,7 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
                         id: item.id,
                         data: data,
                         repository: widget.repository,
+                        library: widget.library,
                       ),
                     ),
                   ),
@@ -623,10 +628,12 @@ class ActivityDetails extends StatefulWidget {
     required this.id,
     required this.data,
     required this.repository,
+    required this.library,
   });
   final int id;
   final AcademicSnapshot data;
   final OrganizationRepository repository;
+  final LibraryRepository library;
 
   @override
   State<ActivityDetails> createState() => _ActivityDetailsState();
@@ -761,6 +768,18 @@ class _ActivityDetailsState extends State<ActivityDetails> {
                   child: const Text('Añadir subtarea'),
                 ),
               const SizedBox(height: 20),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => LibraryLinksScreen(
+                      repository: widget.library,
+                      activity: item.id,
+                      editable: editable,
+                    ),
+                  ),
+                ),
+                child: const Text('Documentos y PROOF'),
+              ),
               Text('Historial de entregas', style: style.titleLarge),
               if (submissions.isEmpty) const Text('Sin entregas registradas.'),
               for (final submission in submissions)
