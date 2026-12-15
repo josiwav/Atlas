@@ -17,11 +17,13 @@ class OrganizationScreen extends StatefulWidget {
     required this.repository,
     required this.library,
     required this.home,
+    required this.onSearch,
   });
   final AcademicRepository academic;
   final OrganizationRepository repository;
   final LibraryRepository library;
   final bool home;
+  final VoidCallback onSearch;
 
   @override
   State<OrganizationScreen> createState() => _OrganizationScreenState();
@@ -245,6 +247,11 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
     appBar: AppBar(
       title: Text(widget.home ? 'ATLAS' : 'Agenda'),
       actions: [
+        IconButton(
+          onPressed: widget.onSearch,
+          tooltip: 'Buscar',
+          icon: const Icon(Icons.search),
+        ),
         IconButton(
           tooltip: 'Bandeja de entrada',
           icon: const Icon(Icons.inbox_outlined),

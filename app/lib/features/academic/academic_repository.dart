@@ -27,10 +27,19 @@ class AcademicRepository {
 
   String get _timestamp => _now().toUtc().toIso8601String();
 
-  Future<AcademicSnapshot> load() => _database.transaction(() async {
-    final context = await _database
-        .customSelect('SELECT * FROM academic_context')
-        .getSingleOrNull();
+  Future<AcademicSnapshot> load({
+    String? periodId,
+  }) => _database.transaction(() async {
+    final context = periodId == null
+        ? await _database
+              .customSelect('SELECT * FROM academic_context')
+              .getSingleOrNull()
+        : await _database
+              .customSelect(
+                'SELECT program_id, id AS period_id FROM periods WHERE id = ?',
+                variables: [Variable(periodId)],
+              )
+              .getSingleOrNull();
     final programs =
         (await _database
                 .customSelect('SELECT * FROM programs ORDER BY name, id')

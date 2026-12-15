@@ -17,6 +17,7 @@ class AcademicScreen extends StatefulWidget {
     required this.library,
     required this.continuity,
     required this.onSettings,
+    required this.onSearch,
   });
 
   final AcademicRepository repository;
@@ -24,6 +25,7 @@ class AcademicScreen extends StatefulWidget {
   final LibraryRepository library;
   final ContinuityRepository continuity;
   final VoidCallback onSettings;
+  final VoidCallback onSearch;
 
   @override
   State<AcademicScreen> createState() => _AcademicScreenState();
@@ -233,57 +235,19 @@ class _AcademicScreenState extends State<AcademicScreen> {
     );
   }
 
-  Future<void> _courseDetails(Period period, Enrollment item) async {
-    await _open(
-      Scaffold(
-        appBar: AppBar(title: Text(item.course.title)),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(period.name, style: Theme.of(context).textTheme.titleLarge),
-              ListTile(
-                title: Text('Intento ${item.attempt}'),
-                subtitle: Text(
-                  [?item.teacher, ?item.contact, ?item.course.code].join(' · '),
-                ),
-              ),
-              FilledButton.icon(
-                icon: const Icon(Icons.bar_chart),
-                label: const Text('Ver calificaciones'),
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => GradesScreen(
-                      enrollment: item,
-                      repository: widget.grades,
-                      readOnly: period.archived,
-                    ),
-                  ),
-                ),
-              ),
-              OutlinedButton(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => LibraryLinksScreen(
-                      repository: widget.library,
-                      enrollment: item.id,
-                      editable: !period.archived,
-                    ),
-                  ),
-                ),
-                child: const Text('Documentos de la materia'),
-              ),
-              if (!period.archived)
-                OutlinedButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    _editCourse(period, enrollment: item);
-                  },
-                  child: const Text('Editar materia'),
-                ),
-            ],
-          ),
-        ),
+  Future<void> _courseDetails(Period period, Enrollment item) {
+    return _open(
+      CourseDetailsScreen(
+        period: period,
+        item: item,
+        grades: widget.grades,
+        library: widget.library,
+        onEdit: period.archived
+            ? null
+            : () {
+                Navigator.of(context).pop();
+                _editCourse(period, enrollment: item);
+              },
       ),
     );
   }
@@ -378,6 +342,11 @@ class _AcademicScreenState extends State<AcademicScreen> {
       appBar: AppBar(
         title: const Text('ATLAS'),
         actions: [
+          IconButton(
+            onPressed: widget.onSearch,
+            tooltip: 'Buscar',
+            icon: const Icon(Icons.search),
+          ),
           IconButton(
             onPressed: widget.onSettings,
             tooltip: 'Apariencia',
@@ -628,6 +597,72 @@ class _AcademicScreenState extends State<AcademicScreen> {
       ),
     );
   }
+}
+
+class CourseDetailsScreen extends StatelessWidget {
+  const CourseDetailsScreen({
+    super.key,
+    required this.period,
+    required this.item,
+    required this.grades,
+    required this.library,
+    this.onEdit,
+  });
+
+  final Period period;
+  final Enrollment item;
+  final GradeRepository grades;
+  final LibraryRepository library;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(item.course.title)),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(period.name, style: Theme.of(context).textTheme.titleLarge),
+          ListTile(
+            title: Text('Intento ${item.attempt}'),
+            subtitle: Text(
+              [?item.teacher, ?item.contact, ?item.course.code].join(' · '),
+            ),
+          ),
+          FilledButton.icon(
+            icon: const Icon(Icons.bar_chart),
+            label: const Text('Ver calificaciones'),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => GradesScreen(
+                  enrollment: item,
+                  repository: grades,
+                  readOnly: period.archived,
+                ),
+              ),
+            ),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => LibraryLinksScreen(
+                  repository: library,
+                  enrollment: item.id,
+                  editable: !period.archived,
+                ),
+              ),
+            ),
+            child: const Text('Documentos de la materia'),
+          ),
+          if (onEdit != null)
+            OutlinedButton(
+              onPressed: onEdit,
+              child: const Text('Editar materia'),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class AtlasWelcome extends StatelessWidget {

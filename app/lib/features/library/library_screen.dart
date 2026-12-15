@@ -82,8 +82,13 @@ Future<void> _export(
 }
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.repository});
+  const LibraryScreen({
+    super.key,
+    required this.repository,
+    required this.onSearch,
+  });
   final LibraryRepository repository;
+  final VoidCallback onSearch;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -132,6 +137,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     appBar: AppBar(
       title: const Text('Biblioteca'),
       actions: [
+        IconButton(
+          onPressed: widget.onSearch,
+          tooltip: 'Buscar',
+          icon: const Icon(Icons.search),
+        ),
         IconButton(
           tooltip: trash ? 'Mostrar biblioteca' : 'Ver papelera',
           icon: Icon(trash ? Icons.folder_outlined : Icons.delete_outline),

@@ -28,13 +28,17 @@ Rama de trabajo: `feat/atlas-mobile`, basada en el commit `95d23fec` de
   ensayo en SQLite separada y reemplazo transaccional con copia anterior.
   Cierre/reapertura conservan el historial y CSV protege celdas de texto.
   Falta validar interrupción por cierre forzado y falta de espacio en móvil.
+- TASK-007 parcial. Búsqueda global con acentos y filtro por tipo, apertura
+  de resultados entre períodos sin cambiar el contexto activo y navegación
+  adaptable a ancho de pantalla. Falta revisión visual y con lector de pantalla
+  en los dispositivos de referencia.
 - La imagen de desarrollo de Cirrus Labs contiene Flutter 3.44.0, Dart 3.12.0,
   JDK 21 y Android SDK 36. El commit Flutter coincide con el tag oficial.
 - El proxy de esta instancia devuelve HTTP 403 al host de artefactos
   `storage.googleapis.com`. El borrador del entorno incluye una propuesta de
   acceso para instalar el SDK oficial. Linux carece de Xcode y de `/dev/kvm`.
 
-El PoC aprobó 4 pruebas y la aplicación aprobó 22. Análisis estático sin
+El PoC aprobó 4 pruebas y la aplicación aprobó 23. Análisis estático sin
 incidencias. Gradle instaló NDK 28.2 y Android SDK 35, pero el acceso a las
 dependencias Maven del motor de Flutter en `storage.googleapis.com` devuelve
 403. GitHub Actions generó el APK de 0.4.0 desde `7eb290c` (run
@@ -42,5 +46,5 @@ dependencias Maven del motor de Flutter en `storage.googleapis.com` devuelve
 en Android API 29 y un build/arranque de iOS en el simulador de macOS.
 La aceptación del mínimo iOS 15 sigue pendiente.
 
-Siguiente paso: validar los arranques móviles en CI y completar búsqueda
-global, navegación adaptable y criterios de accesibilidad de TASK-007.
+Siguiente paso: estabilizar recordatorios, adjuntos de bandeja y flujos
+de Agenda, y ejecutar la validación integral en CI.

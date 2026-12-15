@@ -17,6 +17,7 @@ import 'features/library/library_repository.dart';
 import 'features/library/library_screen.dart';
 import 'features/organization/organization_repository.dart';
 import 'features/organization/organization_screen.dart';
+import 'features/search/global_search.dart';
 import 'features/settings/settings_repository.dart';
 
 void main() {
@@ -72,6 +73,7 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
             organization: OrganizationRepository(database),
             grades: GradeRepository(database),
             library: LibraryRepository(database, blobs),
+            search: GlobalSearchRepository(database),
             continuity: ContinuityRepository(
               database,
               blobs,
@@ -127,6 +129,7 @@ class AtlasApp extends StatefulWidget {
     required this.grades,
     required this.library,
     required this.continuity,
+    required this.search,
   });
 
   final SettingsRepository settings;
@@ -135,6 +138,7 @@ class AtlasApp extends StatefulWidget {
   final GradeRepository grades;
   final LibraryRepository library;
   final ContinuityRepository continuity;
+  final GlobalSearchRepository search;
 
   @override
   State<AtlasApp> createState() => _AtlasAppState();
@@ -181,6 +185,7 @@ class _AtlasAppState extends State<AtlasApp> {
               grades: widget.grades,
               library: widget.library,
               continuity: widget.continuity,
+              search: widget.search,
               onSettings: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => AppearanceScreen(
@@ -214,6 +219,7 @@ class _MobileNavigation extends StatefulWidget {
     required this.grades,
     required this.library,
     required this.continuity,
+    required this.search,
     required this.onSettings,
   });
 
@@ -222,6 +228,7 @@ class _MobileNavigation extends StatefulWidget {
   final GradeRepository grades;
   final LibraryRepository library;
   final ContinuityRepository continuity;
+  final GlobalSearchRepository search;
   final VoidCallback onSettings;
 
   @override
@@ -230,6 +237,70 @@ class _MobileNavigation extends StatefulWidget {
 
 class _MobileNavigationState extends State<_MobileNavigation> {
   int destination = 2;
+  bool _userSelected = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialDestination();
+  }
+
+  Future<void> _initialDestination() async {
+    try {
+      final current = await widget.academic.load();
+      if (mounted && !_userSelected && current.activePeriod != null) {
+        setState(() => destination = 0);
+      }
+    } catch (_) {
+      // The initial screen displays the data-loading error and can retry it.
+    }
+  }
+
+  void _selectDestination(int index) => setState(() {
+    _userSelected = true;
+    destination = index;
+  });
+
+  Future<void> _openHit(BuildContext context, SearchHit hit) async {
+    final Widget page;
+    switch (hit.kind) {
+      case SearchKind.document:
+        final document = (await widget.library.documents()).firstWhere(
+          (item) => item.id == int.parse(hit.id),
+        );
+        page = DocumentScreen(repository: widget.library, document: document);
+      case SearchKind.activity:
+        final data = await widget.academic.load(periodId: hit.period);
+        page = ActivityDetails(
+          id: int.parse(hit.id),
+          data: data,
+          repository: widget.organization,
+          library: widget.library,
+        );
+      case SearchKind.course:
+        final data = await widget.academic.load(periodId: hit.period);
+        final enrollment = data.enrollments.firstWhere(
+          (item) => item.id == hit.id,
+        );
+        page = CourseDetailsScreen(
+          period: data.activePeriod!,
+          item: enrollment,
+          grades: widget.grades,
+          library: widget.library,
+        );
+    }
+    if (!context.mounted) return;
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => page));
+  }
+
+  void _openSearch() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) =>
+          GlobalSearchScreen(repository: widget.search, open: _openHit),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -255,21 +326,47 @@ class _MobileNavigationState extends State<_MobileNavigation> {
         repository: widget.organization,
         library: widget.library,
         home: destination == 0,
+        onSearch: _openSearch,
       ),
-      3 => LibraryScreen(repository: widget.library),
+      3 => LibraryScreen(repository: widget.library, onSearch: _openSearch),
       _ => AcademicScreen(
         repository: widget.academic,
         grades: widget.grades,
         library: widget.library,
         continuity: widget.continuity,
+        onSearch: _openSearch,
         onSettings: widget.onSettings,
       ),
     };
+    if (MediaQuery.sizeOf(context).width >= 600) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SafeArea(
+              child: NavigationRail(
+                selectedIndex: destination,
+                onDestinationSelected: _selectDestination,
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  for (final item in destinations)
+                    NavigationRailDestination(
+                      icon: item.icon,
+                      label: Text(item.label),
+                    ),
+                ],
+              ),
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: destination,
-        onDestinationSelected: (index) => setState(() => destination = index),
+        onDestinationSelected: _selectDestination,
         destinations: destinations,
       ),
     );

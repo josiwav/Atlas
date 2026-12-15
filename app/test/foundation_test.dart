@@ -7,6 +7,7 @@ import 'package:atlas/features/grades/grade_repository.dart';
 import 'package:atlas/features/library/library_repository.dart';
 import 'package:atlas/features/organization/organization_repository.dart';
 import 'package:drift/native.dart';
+import 'package:atlas/features/search/global_search.dart';
 import 'package:atlas/features/settings/settings_repository.dart';
 import 'package:atlas/main.dart';
 import 'package:flutter/material.dart';
@@ -88,6 +89,7 @@ void main() {
         grades: GradeRepository(database),
         library: LibraryRepository(database, BlobStore(assets)),
         continuity: ContinuityRepository(database, BlobStore(assets), assets),
+        search: GlobalSearchRepository(database),
       ),
     );
     await tester.tap(find.byTooltip('Apariencia'));

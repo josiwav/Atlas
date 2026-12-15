@@ -1,6 +1,11 @@
 # Cambios
 
-## En desarrollo · 0.6.0
+## En desarrollo · 0.7.0
+
+- Búsqueda global de materias, actividades y documentos con filtros.
+- Navegación inferior en pantallas compactas y lateral desde 600 dp.
+
+## 0.6.0 · Continuidad
 
 - Copia ZIP lógica con verificación, restauración con copia previa y CSV de
   trayectoria.

@@ -160,7 +160,7 @@ class ContinuityRepository {
         jsonEncode({
           'formatVersion': 1,
           'schemaVersion': _db.schemaVersion,
-          'appVersion': '0.6.0',
+          'appVersion': '0.7.0',
           'createdAtUtc': now.toIso8601String(),
           'profileId': snapshot['profile']!.firstOrNull?['id'],
           'entries': entries,
