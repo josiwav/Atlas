@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../grades/grade_repository.dart';
+import '../grades/grades_screen.dart';
 import 'academic.dart';
 import 'academic_repository.dart';
 
@@ -7,10 +9,12 @@ class AcademicScreen extends StatefulWidget {
   const AcademicScreen({
     super.key,
     required this.repository,
+    required this.grades,
     required this.onSettings,
   });
 
   final AcademicRepository repository;
+  final GradeRepository grades;
   final VoidCallback onSettings;
 
   @override
@@ -217,6 +221,49 @@ class _AcademicScreenState extends State<AcademicScreen> {
             );
           }
         },
+      ),
+    );
+  }
+
+  Future<void> _courseDetails(Period period, Enrollment item) async {
+    await _open(
+      Scaffold(
+        appBar: AppBar(title: Text(item.course.title)),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(period.name, style: Theme.of(context).textTheme.titleLarge),
+              ListTile(
+                title: Text('Intento ${item.attempt}'),
+                subtitle: Text(
+                  [?item.teacher, ?item.contact, ?item.course.code].join(' · '),
+                ),
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.bar_chart),
+                label: const Text('Ver calificaciones'),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => GradesScreen(
+                      enrollment: item,
+                      repository: widget.grades,
+                      readOnly: period.archived,
+                    ),
+                  ),
+                ),
+              ),
+              if (!period.archived)
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    _editCourse(period, enrollment: item);
+                  },
+                  child: const Text('Editar materia'),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -478,13 +525,8 @@ class _AcademicScreenState extends State<AcademicScreen> {
                                     ?item.teacher,
                                   ].join(' · '),
                                 ),
-                                trailing: period.archived
-                                    ? null
-                                    : const Icon(Icons.chevron_right),
-                                onTap: period.archived
-                                    ? null
-                                    : () =>
-                                          _editCourse(period, enrollment: item),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => _courseDetails(period, item),
                               ),
                             ),
                           ),

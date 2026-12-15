@@ -1,6 +1,12 @@
 # Cambios
 
-## En desarrollo · 0.3.0
+## En desarrollo · 0.4.0
+
+- Cálculo exacto por puntos y pesos. Cobertura, rendimiento, simulación de metas
+  y registro cualitativo.
+- Versiones de esquemas y correcciones de notas con historial conservado.
+
+## 0.3.0 · Organización
 
 - Agenda semanal, recurrencia, excepciones individuales y solapamientos.
 - Actividades fechadas o sin fecha, subtareas, estados de trabajo, registro local

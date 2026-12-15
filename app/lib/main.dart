@@ -6,6 +6,7 @@ import 'core/storage/atlas_database.dart';
 import 'core/theme/atlas_theme.dart';
 import 'features/academic/academic_repository.dart';
 import 'features/academic/academic_screen.dart';
+import 'features/grades/grade_repository.dart';
 import 'features/organization/organization_repository.dart';
 import 'features/organization/organization_screen.dart';
 import 'features/settings/settings_repository.dart';
@@ -57,6 +58,7 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
             settings: LocalSettingsRepository(database),
             academic: AcademicRepository(database),
             organization: OrganizationRepository(database),
+            grades: GradeRepository(database),
           );
         }
         return MaterialApp(
@@ -104,11 +106,13 @@ class AtlasApp extends StatefulWidget {
     required this.settings,
     required this.academic,
     required this.organization,
+    required this.grades,
   });
 
   final SettingsRepository settings;
   final AcademicRepository academic;
   final OrganizationRepository organization;
+  final GradeRepository grades;
 
   @override
   State<AtlasApp> createState() => _AtlasAppState();
@@ -142,6 +146,7 @@ class _AtlasAppState extends State<AtlasApp> {
             builder: (context) => _MobileNavigation(
               academic: widget.academic,
               organization: widget.organization,
+              grades: widget.grades,
               onSettings: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) =>
@@ -160,11 +165,13 @@ class _MobileNavigation extends StatefulWidget {
   const _MobileNavigation({
     required this.academic,
     required this.organization,
+    required this.grades,
     required this.onSettings,
   });
 
   final AcademicRepository academic;
   final OrganizationRepository organization;
+  final GradeRepository grades;
   final VoidCallback onSettings;
 
   @override
@@ -196,6 +203,7 @@ class _MobileNavigationState extends State<_MobileNavigation> {
       ),
       _ => AcademicScreen(
         repository: widget.academic,
+        grades: widget.grades,
         onSettings: widget.onSettings,
       ),
     };
