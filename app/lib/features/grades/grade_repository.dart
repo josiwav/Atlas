@@ -26,10 +26,11 @@ class GradeVersion {
 }
 
 class GradeComponent {
-  const GradeComponent(this.id, this.name, this.input);
+  const GradeComponent(this.id, this.name, this.input, {this.linkedActivity});
   final int id;
   final String name;
   final GradeInput input;
+  final String? linkedActivity;
 }
 
 class GradeHistoryEntry {
@@ -137,7 +138,8 @@ class GradeRepository {
       (await _db
               .customSelect(
                 '''
-    SELECT c.*, r.status, r.value FROM grade_components AS c
+    SELECT c.*, r.status, r.value, a.title AS linked FROM grade_components AS c
+    LEFT JOIN activities AS a ON a.id = c.activity_id
     LEFT JOIN grade_records AS r ON r.id = (
       SELECT id FROM grade_records WHERE component_id = c.id ORDER BY id DESC LIMIT 1
     ) WHERE c.scheme_id = ? ORDER BY c.id
@@ -163,6 +165,7 @@ class GradeRepository {
                     : null,
                 label: version.mode == GradeMode.qualitative ? value : null,
               ),
+              linkedActivity: row.readNullable<String>('linked'),
             );
           })
           .toList();
@@ -181,9 +184,39 @@ class GradeRepository {
     String enrollment,
     GradeVersion version,
     String title,
-    String? amount,
-  ) => _db.transaction(() async {
+    String? amount, {
+    int? activityId,
+  }) => _db.transaction(() async {
     await _active(enrollment, version);
+    if (activityId != null) {
+      final activity = await _db
+          .customSelect(
+            '''
+        SELECT id FROM activities WHERE id = ? AND enrollment_id = ? AND canceled_at IS NULL
+      ''',
+            variables: [Variable(activityId), Variable(enrollment)],
+          )
+          .getSingleOrNull();
+      if (activity == null) {
+        throw const AcademicInputException(
+          'La actividad no pertenece a esta materia.',
+        );
+      }
+      final duplicate = await _db
+          .customSelect(
+            '''
+        SELECT id FROM grade_components WHERE scheme_id = ? AND activity_id = ?
+      ''',
+            variables: [Variable(version.id), Variable(activityId)],
+          )
+          .getSingleOrNull();
+      if (duplicate != null) {
+        throw const AcademicInputException(
+          'La actividad ya está vinculada en este esquema.',
+        );
+      }
+    }
+
     final rows = await _db
         .customSelect(
           '''
@@ -219,8 +252,65 @@ class GradeRepository {
       }
     }
     await _db.customStatement(
-      'INSERT INTO grade_components (scheme_id, name, maximum, weight) VALUES (?, ?, ?, ?)',
-      [version.id, requiredText(title, 'el nombre'), maximum, weight],
+      'INSERT INTO grade_components (scheme_id, name, maximum, weight, activity_id) VALUES (?, ?, ?, ?, ?)',
+      [
+        version.id,
+        requiredText(title, 'el nombre'),
+        maximum,
+        weight,
+        activityId,
+      ],
+    );
+  });
+
+  Future<List<(int, String)>> availableActivities(String enrollment) async =>
+      (await _db
+              .customSelect(
+                'SELECT id, title FROM activities WHERE enrollment_id = ? AND canceled_at IS NULL ORDER BY title',
+                variables: [Variable(enrollment)],
+              )
+              .get())
+          .map((row) => (row.read<int>('id'), row.read<String>('title')))
+          .toList();
+
+  Future<List<GradeHistoryEntry>> observations(int component) async =>
+      (await _db
+              .customSelect(
+                'SELECT * FROM grade_observations WHERE component_id = ? ORDER BY id DESC',
+                variables: [Variable(component)],
+              )
+              .get())
+          .map(
+            (row) => GradeHistoryEntry(
+              GradeStatus.recorded,
+              row.read<String>('result'),
+              row.read<String>('note'),
+              DateTime.parse(row.read<String>('created_at')),
+            ),
+          )
+          .toList();
+
+  Future<void> recordRecovery(
+    String enrollment,
+    GradeVersion version,
+    int component,
+    String result,
+    String note,
+  ) => _db.transaction(() async {
+    await _active(enrollment, version);
+    if (!(await components(version)).any((item) => item.id == component)) {
+      throw const AcademicInputException('Componente fuera del esquema.');
+    }
+    await _db.customStatement(
+      '''
+        INSERT INTO grade_observations (component_id, result, note, created_at) VALUES (?, ?, ?, ?)
+      ''',
+      [
+        component,
+        requiredText(result, 'el resultado'),
+        requiredText(note, 'la observación'),
+        _stamp,
+      ],
     );
   });
 

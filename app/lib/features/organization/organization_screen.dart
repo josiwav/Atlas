@@ -43,7 +43,11 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
     await Navigator.of(
       context,
     ).push<void>(MaterialPageRoute(builder: (_) => screen));
-    if (mounted) setState(() => _data = widget.academic.load());
+    if (mounted) {
+      setState(() {
+        _data = widget.academic.load();
+      });
+    }
   }
 
   List<Widget> _activityList(AcademicSnapshot data) {
@@ -278,7 +282,9 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
           if (snapshot.hasError) {
             return Center(
               child: TextButton(
-                onPressed: () => setState(() => _data = widget.academic.load()),
+                onPressed: () => setState(() {
+                  _data = widget.academic.load();
+                }),
                 child: const Text('Reintentar'),
               ),
             );
@@ -506,11 +512,11 @@ class _ActivityEditorState extends State<ActivityEditor> {
           'Escribe la duración en minutos enteros.',
         );
       }
-      final location = zone.text.trim();
       final selected = day;
       final hour = time;
       Deadline? deadline;
       if (selected != null) {
+        final location = zone.text.trim();
         _validateZone(location);
         deadline = Deadline(
           value: hour == null
@@ -734,7 +740,11 @@ class _ActivityDetailsState extends State<ActivityDetails> {
   );
 
   void _refresh() {
-    if (mounted) setState(() => _details = _load());
+    if (mounted) {
+      setState(() {
+        _details = _load();
+      });
+    }
   }
 
   Future<void> _act(Future<void> Function() action) async {
@@ -1259,7 +1269,11 @@ class _InboxScreenState extends State<InboxScreen> {
   late Future<List<InboxItem>> _items = widget.repository.inbox();
 
   void _refresh() {
-    if (mounted) setState(() => _items = widget.repository.inbox());
+    if (mounted) {
+      setState(() {
+        _items = widget.repository.inbox();
+      });
+    }
   }
 
   @override

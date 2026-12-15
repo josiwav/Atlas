@@ -1,6 +1,15 @@
 # Cambios
 
-## En desarrollo · 0.7.0
+## 1.0.0-beta.1 · Candidato de pruebas
+
+- Flujo integral de configuración, materias, agenda, apariencia y búsqueda,
+  compartido entre la prueba de widgets y la prueba móvil en CI.
+- Evaluaciones vinculables a actividades y recuperaciones informativas que
+  conservan el resultado vigente.
+- Corrección de la actualización de pantallas después de guardar o editar.
+- Iconos Android e iOS generados a partir del concepto visual de ATLAS.
+
+## 0.7.0 · Experiencia
 
 - Búsqueda global de materias, actividades y documentos con filtros.
 - Navegación inferior en pantallas compactas y lateral desde 600 dp.

@@ -109,9 +109,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     super.dispose();
   }
 
-  void _search() => setState(
-    () => _results = widget.repository.find(_input.text, kind: _kind),
-  );
+  void _search() => setState(() {
+    _results = widget.repository.find(_input.text, kind: _kind);
+  });
 
   Future<void> _open(SearchHit hit) async {
     setState(() => _opening = true);

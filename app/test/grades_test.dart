@@ -5,6 +5,7 @@ import 'package:atlas/core/storage/atlas_database.dart';
 import 'package:atlas/features/academic/academic_repository.dart';
 import 'package:atlas/features/grades/grade_engine.dart';
 import 'package:atlas/features/grades/grade_repository.dart';
+import 'package:atlas/features/organization/organization_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -90,8 +91,28 @@ void main() {
     final enrollment = await academic.enroll(periodId: period, title: 'Física');
     await grades.createScheme(enrollment, GradeMode.points);
     final first = (await grades.versions(enrollment)).single;
-    await grades.addComponent(enrollment, first, 'Prueba', '30');
+    final activity = await OrganizationRepository(
+      database,
+    ).saveActivity(enrollment: enrollment, title: 'Prueba en agenda');
+    await grades.addComponent(
+      enrollment,
+      first,
+      'Prueba',
+      '30',
+      activityId: activity,
+    );
+    await expectLater(
+      grades.addComponent(
+        enrollment,
+        first,
+        'Duplicada',
+        '30',
+        activityId: activity,
+      ),
+      throwsException,
+    );
     final component = (await grades.components(first)).single;
+    expect(component.linkedActivity, 'Prueba en agenda');
     await grades.record(
       enrollment,
       first,
@@ -119,6 +140,18 @@ void main() {
     await expectLater(
       grades.addComponent(enrollment, first, 'Nuevo', '10'),
       throwsException,
+    );
+    await grades.recordRecovery(
+      enrollment,
+      first,
+      component.id,
+      '28',
+      'Recuperación informal',
+    );
+    expect((await grades.observations(component.id)).single.value, '28');
+    expect(
+      (await grades.components(first)).single.input.value?.format(),
+      '24.00',
     );
     await grades.createScheme(
       enrollment,

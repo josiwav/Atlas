@@ -109,8 +109,9 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
                             ),
                             const SizedBox(height: 16),
                             FilledButton(
-                              onPressed: () =>
-                                  setState(() => _startup = _open()),
+                              onPressed: () => setState(() {
+                                _startup = _open();
+                              }),
                               child: const Text('Reintentar'),
                             ),
                           ],

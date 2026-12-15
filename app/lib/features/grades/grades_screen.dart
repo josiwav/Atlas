@@ -57,6 +57,31 @@ class _GradesScreenState extends State<GradesScreen> {
   }
 
   Future<void> _component(GradeVersion version) async {
+    final activities = await widget.repository.availableActivities(
+      widget.enrollment.id,
+    );
+    if (!mounted) return;
+    int? activityId;
+    if (activities.isNotEmpty) {
+      activityId = await showDialog<int>(
+        context: context,
+        builder: (_) => SimpleDialog(
+          title: const Text('Vincular actividad (opcional)'),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Sin actividad'),
+            ),
+            for (final (id, name) in activities)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, id),
+                child: Text(name),
+              ),
+          ],
+        ),
+      );
+    }
+    if (!mounted) return;
     final measure = switch (version.mode) {
       GradeMode.points => 'Puntos máximos',
       GradeMode.weights => 'Peso (%)',
@@ -75,6 +100,7 @@ class _GradesScreenState extends State<GradesScreen> {
             version,
             values['name'] ?? '',
             values['amount'],
+            activityId: activityId,
           ),
         ),
       ),
@@ -257,6 +283,7 @@ class _GradesScreenState extends State<GradesScreen> {
                             subtitle: Text(
                               [
                                 component.input.status.label,
+                                ?component.linkedActivity,
                                 if (component.input.value case final value?)
                                   value.format(),
                                 ?component.input.label,
@@ -457,6 +484,8 @@ class _GradeRecordScreen extends StatefulWidget {
 
 class _GradeRecordScreenState extends State<_GradeRecordScreen> {
   late final history = widget.repository.history(widget.component.id);
+  late Future<List<GradeHistoryEntry>> recoveries = widget.repository
+      .observations(widget.component.id);
   final value = TextEditingController();
   final note = TextEditingController();
   late GradeStatus status = widget.component.input.status;
@@ -554,6 +583,63 @@ class _GradeRecordScreenState extends State<_GradeRecordScreen> {
               child: const Text('Guardar registro'),
             ),
           ],
+          const SizedBox(height: 16),
+          Text(
+            'Recuperaciones informativas',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          FutureBuilder(
+            future: recoveries,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Text('No se pudieron cargar las recuperaciones.');
+              }
+              if (!snapshot.hasData) return const LinearProgressIndicator();
+              if (snapshot.requireData.isEmpty) {
+                return const Text('Sin recuperaciones registradas.');
+              }
+              return Column(
+                children: [
+                  for (final item in snapshot.requireData)
+                    ListTile(
+                      title: Text(item.value!),
+                      subtitle: Text(item.note!),
+                    ),
+                ],
+              );
+            },
+          ),
+          if (widget.editable)
+            TextButton(
+              onPressed: () async {
+                await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(
+                    builder: (_) => AcademicEditor(
+                      title: 'Registrar recuperación informativa',
+                      fields: const [
+                        EditorField('result', 'Resultado observado'),
+                        EditorField('note', 'Observación'),
+                      ],
+                      save: (values, _, _) => widget.repository.recordRecovery(
+                        widget.enrollment,
+                        widget.version,
+                        widget.component.id,
+                        values['result'] ?? '',
+                        values['note'] ?? '',
+                      ),
+                    ),
+                  ),
+                );
+                if (mounted) {
+                  setState(() {
+                    recoveries = widget.repository.observations(
+                      widget.component.id,
+                    );
+                  });
+                }
+              },
+              child: const Text('Añadir recuperación informativa'),
+            ),
           const SizedBox(height: 16),
           Text('Historial', style: Theme.of(context).textTheme.titleLarge),
           FutureBuilder(

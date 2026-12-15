@@ -34,7 +34,9 @@ class AcademicScreen extends StatefulWidget {
 class _AcademicScreenState extends State<AcademicScreen> {
   late Future<AcademicSnapshot> _snapshot = widget.repository.load();
 
-  void _refresh() => setState(() => _snapshot = widget.repository.load());
+  void _refresh() => setState(() {
+    _snapshot = widget.repository.load();
+  });
 
   Future<void> _change(Future<void> Function() operation) async {
     try {

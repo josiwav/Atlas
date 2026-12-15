@@ -14,6 +14,10 @@
   reemplazar los registros en una transacción con el journal de SQLite.
   Se conserva el ZIP verificado anterior y los blobs previos. La restauración
   solo admite el esquema actual hasta definir migraciones de copias anteriores.
+- **ADR-004, notificaciones.** El plugin queda fijado en 22.1.0, compatible
+  con compileSdk 36. La versión 23.2.0 requiere compileSdk 37 y AGP 9.1.1.
+  Android programa avisos inexactos y no solicita el permiso de alarmas
+  exactas. La compilación iOS del candidato usa versión de bundle numérica.
 - **Alcance.** La autorización de Josias extiende el trabajo por hitos hasta
   1.0.0. La aceptación, integración a main y publicación se mantienen como
   operaciones independientes.

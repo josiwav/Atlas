@@ -46,3 +46,14 @@ Future<void> createGradeSchema(AtlasDatabase database) async {
     await database.customStatement(statement);
   }
 }
+
+Future<void> createGradeObservations(AtlasDatabase database) =>
+    database.customStatement('''
+  CREATE TABLE grade_observations (
+    id INTEGER PRIMARY KEY,
+    component_id INTEGER NOT NULL REFERENCES grade_components(id),
+    result TEXT NOT NULL,
+    note TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )
+''');

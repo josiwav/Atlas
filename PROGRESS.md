@@ -17,10 +17,10 @@ Rama de trabajo: `feat/atlas-mobile`, basada en el commit `95d23fec` de
   texto/documentos funcionan con SQLite. Los recordatorios de actividades
   pasan pruebas de permiso y reprogramación con un adaptador de pruebas.
   Quedan por validar permiso, aviso y cancelación en un móvil real.
-- TASK-004 parcial. Esquemas por puntos, pesos y etiquetas, nota exacta,
+- TASK-004 con pruebas en Linux. Esquemas por puntos, pesos y etiquetas, nota exacta,
   simulación de metas y correcciones anexadas al historial. Se verificaron
-  T07, T08, T09, T09b, T10, T10b y la retención al versionar. Queda revisar
-  recuperación informativa y la vinculación evaluación–actividad.
+  T07, T08, T09, T09b, T10, T10b, la recuperación informativa, el vínculo
+  evaluación–actividad y la retención al versionar.
 - TASK-005 parcial. Biblioteca con importación local, deduplicación por
   SHA-256, versiones, búsqueda, vínculos y papelera recuperable. PROOF exige
   fuente, interpretación y evidencia antes de marcar. Queda validar
@@ -33,13 +33,16 @@ Rama de trabajo: `feat/atlas-mobile`, basada en el commit `95d23fec` de
   de resultados entre períodos sin cambiar el contexto activo y navegación
   adaptable a ancho de pantalla. Falta revisión visual y con lector de pantalla
   en los dispositivos de referencia.
+- TASK-008 en curso. El candidato 1.0.0-beta.1 incorpora el flujo integral
+  de configuración, materia, actividad, apariencia y búsqueda. La prueba
+  pasó con widgets en Linux. Ejecución nativa en CI en validación.
 - La imagen de desarrollo de Cirrus Labs contiene Flutter 3.44.0, Dart 3.12.0,
   JDK 21 y Android SDK 36. El commit Flutter coincide con el tag oficial.
 - El proxy de esta instancia devuelve HTTP 403 al host de artefactos
   `storage.googleapis.com`. El borrador del entorno incluye una propuesta de
   acceso para instalar el SDK oficial. Linux carece de Xcode y de `/dev/kvm`.
 
-El PoC aprobó 4 pruebas y la aplicación aprobó 25. Análisis estático sin
+El PoC aprobó 4 pruebas y la aplicación aprobó 26. Análisis estático sin
 incidencias. Gradle instaló NDK 28.2 y Android SDK 35, pero el acceso a las
 dependencias Maven del motor de Flutter en `storage.googleapis.com` devuelve
 403. GitHub Actions generó el APK de 0.4.0 desde `7eb290c` (run
@@ -49,5 +52,5 @@ El corte 0.6.0 (run 49595146561) compiló y mostró la pantalla inicial en
 Android API 29. El mismo corte compiló para simulador iOS e informó destino
 mínimo 15.0. La aceptación mediante ejecución en iOS 15 sigue pendiente.
 
-Siguiente paso: estabilizar recordatorios, adjuntos de bandeja y flujos
-de Agenda, y ejecutar la validación integral en CI.
+Siguiente paso: confirmar compilación y recorrido integral de beta en
+Android API 29 e iOS, resolver cualquier fallo y registrar la evidencia.

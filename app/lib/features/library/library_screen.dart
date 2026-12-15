@@ -104,7 +104,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       widget.repository.documents(trashed: trash, query: query);
 
   void _refresh() {
-    if (mounted) setState(() => documents = _load());
+    if (mounted) {
+      setState(() {
+        documents = _load();
+      });
+    }
   }
 
   Future<void> _action(Future<void> Function() action) async {
@@ -289,9 +293,9 @@ class _DocumentScreenState extends State<DocumentScreen> {
       await action();
       if (mounted && close) Navigator.pop(context);
       if (mounted && !close) {
-        setState(
-          () => _versions = widget.repository.versions(widget.document.id),
-        );
+        setState(() {
+          _versions = widget.repository.versions(widget.document.id);
+        });
       }
     } on AcademicInputException catch (failure) {
       if (mounted) {
@@ -452,12 +456,12 @@ class _LibraryLinksScreenState extends State<LibraryLinksScreen> {
     try {
       await action();
       if (mounted) {
-        setState(
-          () => versions = widget.repository.linked(
+        setState(() {
+          versions = widget.repository.linked(
             activity: widget.activity,
             enrollment: widget.enrollment,
-          ),
-        );
+          );
+        });
       }
     } on AcademicInputException catch (failure) {
       if (mounted) {
@@ -631,9 +635,9 @@ class _ProofScreenState extends State<ProofScreen> {
         ),
       );
       if (mounted) {
-        setState(
-          () => requirements = widget.repository.requirements(widget.activity),
-        );
+        setState(() {
+          requirements = widget.repository.requirements(widget.activity);
+        });
       }
     } catch (_) {
       if (mounted) {

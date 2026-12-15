@@ -7,8 +7,10 @@ adb install "$apk"
 adb shell am start -W -n com.example.atlas/.MainActivity
 for attempt in 1 2 3; do
   adb shell uiautomator dump /sdcard/atlas-smoke.xml >/dev/null
-  if adb shell cat /sdcard/atlas-smoke.xml | grep -Eq 'ATLAS|Empezar|Apariencia'; then
+  view=$(adb shell cat /sdcard/atlas-smoke.xml 2>/dev/null || true)
+  if grep -Fq 'Empezar' <<< "$view"; then
     adb shell pidof com.example.atlas >/dev/null
+    adb exec-out screencap -p > app/build/atlas-android-api29.png
     exit 0
   fi
   sleep 2

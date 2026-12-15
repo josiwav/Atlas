@@ -34,6 +34,7 @@ const _tables = [
   'grade_schemes',
   'grade_components',
   'grade_records',
+  'grade_observations',
   'file_assets',
   'documents',
   'file_versions',
@@ -163,7 +164,7 @@ class ContinuityRepository {
         jsonEncode({
           'formatVersion': 1,
           'schemaVersion': _db.schemaVersion,
-          'appVersion': '0.7.0',
+          'appVersion': '1.0.0-beta.1',
           'createdAtUtc': now.toIso8601String(),
           'profileId': snapshot['profile']!.firstOrNull?['id'],
           'entries': entries,

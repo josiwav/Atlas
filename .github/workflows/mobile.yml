@@ -39,7 +39,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
       - run: flutter --version
       - run: flutter pub get --enforce-lockfile
-      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - name: Preflight regression tests
@@ -49,7 +49,14 @@ jobs:
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze --no-pub
           flutter test --no-pub
-      - run: flutter build apk --debug --no-pub
+      - name: Build Android debug APK
+        shell: bash
+        run: |
+          if ! flutter build apk --debug --no-pub 2>&1 | tee "$RUNNER_TEMP/atlas-android-build.log"; then
+            reason=$(awk '/^\* What went wrong:/{collect=1; next} collect && /^$/{exit} collect {print}' "$RUNNER_TEMP/atlas-android-build.log" | head -c 1200 | tr '\n' ' ')
+            echo "::error::Android build failed. $reason"
+            exit 1
+          fi
       - name: Enable emulator access on the GitHub runner
         run: |
           printf 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"\n' |
@@ -63,11 +70,16 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: bash .github/smoke/android.sh
+          script: |
+            bash .github/smoke/android.sh
+            cd app
+            flutter test --no-pub integration_test/atlas_mobile_test.dart -d emulator-5554 --reporter expanded
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: atlas-android-debug
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          path: |
+            app/build/app/outputs/flutter-apk/app-debug.apk
+            app/build/atlas-android-api29.png
           if-no-files-found: error
 
   ios:
@@ -92,7 +104,8 @@ jobs:
         run: |
           minimum=$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' build/ios/iphonesimulator/Runner.app/Info.plist)
           test "$minimum" = 15.0
-      - name: Launch on an available iPhone simulator
+      - name: Launch and test on an available iPhone simulator
+        timeout-minutes: 12
         run: |
           device=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | last | .udid // empty')
           test -n "$device"
@@ -100,3 +113,10 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
           xcrun simctl launch "$device" com.example.atlas
+          xcrun simctl io "$device" screenshot build/atlas-ios.png
+          flutter test --no-pub integration_test/atlas_mobile_test.dart -d "$device" --reporter expanded
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: atlas-ios-simulator-screenshot
+          path: app/build/atlas-ios.png
+          if-no-files-found: error
