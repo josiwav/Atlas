@@ -1,0 +1,124 @@
+{
+  "notice": "Datos sinteticos para diseno y tests; no backup real ni datos de Josias.",
+  "clock": {
+    "now": "2026-12-15T09:00:00-06:00",
+    "zone": "America/Managua"
+  },
+  "program": {
+    "id": "prog-demo",
+    "name": "Ciencias ambientales",
+    "period": {
+      "id": "per-demo",
+      "name": "Bloque 1",
+      "startDate": "2026-12-01",
+      "endDate": "2027-02-28"
+    },
+    "regime": "Personalizado"
+  },
+  "enrollments": [
+    {
+      "id": "enr-eco",
+      "title": "Ecología",
+      "teacher": "Docente de ejemplo",
+      "credits": null
+    },
+    {
+      "id": "enr-est",
+      "title": "Estadística aplicada",
+      "credits": null
+    },
+    {
+      "id": "enr-ges",
+      "title": "Gestión ambiental",
+      "credits": null
+    }
+  ],
+  "activities": [
+    {
+      "id": "act-informe",
+      "enrollmentId": "enr-eco",
+      "title": "Informe de campo",
+      "due": "2026-12-18T18:00:00-06:00",
+      "workState": "in_progress",
+      "delivery": "none",
+      "gradeState": "pending"
+    },
+    {
+      "id": "act-lectura",
+      "enrollmentId": "enr-ges",
+      "title": "Lectura del capítulo 2",
+      "due": null,
+      "workState": "pending",
+      "delivery": "none",
+      "gradeState": "pending"
+    },
+    {
+      "id": "act-ejercicios",
+      "enrollmentId": "enr-est",
+      "title": "Ejercicios de muestreo",
+      "due": null,
+      "workState": "pending",
+      "delivery": "none",
+      "gradeState": "pending"
+    },
+    {
+      "id": "act-practica",
+      "enrollmentId": "enr-eco",
+      "title": "Práctica de laboratorio",
+      "due": "2026-12-12T18:00:00-06:00",
+      "workState": "ready",
+      "delivery": "delivered",
+      "gradeState": "pending"
+    }
+  ],
+  "events": [
+    {
+      "title": "Laboratorio de ecología",
+      "start": "2026-12-19T09:00:00-06:00",
+      "end": "2026-12-19T11:00:00-06:00"
+    }
+  ],
+  "documents": [
+    {
+      "title": "Guía de informe.pdf",
+      "kind": "pdf",
+      "displaySize": "1,2 MB",
+      "linkedTo": "act-informe"
+    },
+    {
+      "title": "Datos de muestreo.csv",
+      "kind": "csv",
+      "displaySize": "48 KB",
+      "linkedTo": "enr-est"
+    },
+    {
+      "title": "Lecturas unidad 2.pdf",
+      "kind": "pdf",
+      "displaySize": "840 KB",
+      "linkedTo": "enr-ges"
+    }
+  ],
+  "requirements": [
+    {
+      "text": "Describir el sitio de estudio",
+      "obligation": "required",
+      "interpretation": "confirmed",
+      "checked": true,
+      "locator": "p. 1"
+    },
+    {
+      "text": "Incluir tabla de observaciones",
+      "obligation": "required",
+      "interpretation": "confirmed",
+      "checked": false,
+      "locator": "p. 2"
+    },
+    {
+      "text": "Añadir fotografías del sitio",
+      "obligation": "optional",
+      "interpretation": "confirmed",
+      "checked": false,
+      "locator": "p. 2"
+    }
+  ]
+}

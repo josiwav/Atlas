@@ -1,0 +1,150 @@
+{
+  "notice": "Oráculos de cálculo esperados, no resultados de ejecución. Decimales canónicos como cadenas; display redondeado.",
+  "cases": [
+    {
+      "id": "T07",
+      "mode": "points",
+      "components": [
+        {
+          "max": "30",
+          "value": "24",
+          "state": "recorded"
+        },
+        {
+          "max": "30",
+          "value": "26",
+          "state": "recorded"
+        },
+        {
+          "max": "40",
+          "value": null,
+          "state": "pending"
+        }
+      ],
+      "expected": {
+        "accumulated": "50",
+        "planned": "100",
+        "evaluatedMax": "60",
+        "evaluatedPercentDisplay": "83.33",
+        "coveragePercent": "60",
+        "final": null,
+        "target70Required": "20",
+        "target95Feasible": false
+      }
+    },
+    {
+      "id": "T08",
+      "mode": "points",
+      "components": [
+        {
+          "max": "30",
+          "value": "24",
+          "state": "recorded"
+        },
+        {
+          "max": "30",
+          "value": "26",
+          "state": "recorded"
+        },
+        {
+          "max": "40",
+          "value": "0",
+          "state": "recorded"
+        }
+      ],
+      "expected": {
+        "accumulated": "50",
+        "coveragePercent": "100",
+        "evaluatedPercentDisplay": "50.00",
+        "final": "50"
+      }
+    },
+    {
+      "id": "T09",
+      "mode": "weights",
+      "scale": [
+        "0",
+        "100"
+      ],
+      "components": [
+        {
+          "weightBps": 4000,
+          "value": "80",
+          "state": "recorded"
+        },
+        {
+          "weightBps": 6000,
+          "value": "90",
+          "state": "recorded"
+        }
+      ],
+      "expected": {
+        "finalPercent": "86",
+        "coveragePercent": "100"
+      }
+    },
+    {
+      "id": "T09b",
+      "mode": "weights",
+      "scale": [
+        "0",
+        "100"
+      ],
+      "components": [
+        {
+          "weightBps": 4000,
+          "value": "80",
+          "state": "recorded"
+        },
+        {
+          "weightBps": 6000,
+          "value": null,
+          "state": "pending"
+        }
+      ],
+      "expected": {
+        "accumulatedPercent": "32",
+        "evaluatedPercentDisplay": "80.00",
+        "coveragePercent": "40",
+        "finalPercent": null,
+        "target70RequiredPoints": "38",
+        "target70RemainingAverageDisplay": "63.33"
+      }
+    },
+    {
+      "id": "T10",
+      "mode": "weights",
+      "components": [
+        {
+          "weightBps": 4000,
+          "value": "80",
+          "state": "recorded"
+        },
+        {
+          "weightBps": 5000,
+          "value": "90",
+          "state": "recorded"
+        }
+      ],
+      "expected": {
+        "status": "incomplete",
+        "finalPercent": null
+      }
+    },
+    {
+      "id": "T10b",
+      "mode": "points",
+      "components": [
+        {
+          "max": "0",
+          "value": null,
+          "state": "pending"
+        }
+      ],
+      "expected": {
+        "status": "incomplete",
+        "final": null
+      }
+    }
+  ]
+}

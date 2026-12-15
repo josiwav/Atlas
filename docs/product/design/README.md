@@ -1,0 +1,7 @@
+# Propuestas visuales ATLAS · v0.1
+
+Abre `PROTOTIPO.html` en cualquier navegador moderno sin red. El selector lateral permite navegar por 16 pantallas, alternar claro/oscuro, marco Android/iOS, ancho exploratorio y N-A/N-C. También se pueden tocar controles dentro de la pantalla; varios abren sheets de demostración. No hay persistencia, autenticación, importación, exportación ni lógica de notas real. Las capturas muestran datos ficticios coherentes con `fixtures/demo_context.json`; los números de calificaciones son oráculos T07, no resultados de app.
+
+`tokens.json` y `docs/08_DESIGN_SYSTEM.md` guían Flutter. `screens/` contiene PNG renderizados a partir del HTML, no capturas de una app. `assets/` contiene marca conceptual SVG original, no iconos finales para tiendas. No usar HTML/WebView como implementación de ATLAS. El diseño visual es propuesta de Dirección basada en UX-001 y debe ser revisado por UX/UI y Josias. No se ha probado en Android/iOS reales ni validado con usuarios. El marco iOS es solamente una variante visual, no una simulación completa de controles nativos. Las especificaciones de los módulos futuros en las capturas no autorizan su programación inmediata.
+
+`VISTA_GENERAL.png` resume cuatro pantallas; `MAPA_16_PANTALLAS.png` muestra las 16 bases. Las variantes `*_DESPLAZADA.png` enseñan contenido inferior, las `*_OSCURO_IOS.png` ilustran el tema oscuro, `*_NC_IOS.png` compara navegación y `*_ANCHO.png` ilustra adaptación. `QA_PROTOTIPO.json` registra comprobaciones del HTML y contrastes seleccionados; no son pruebas de Flutter.
