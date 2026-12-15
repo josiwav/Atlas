@@ -28,7 +28,8 @@ Rama de trabajo: `feat/atlas-mobile`, basada en el commit `95d23fec` de
 - TASK-006 parcial. ZIP lógico con manifiesto SHA-256, previsualización,
   ensayo en SQLite separada y reemplazo transaccional con copia anterior.
   Cierre/reapertura conservan el historial y CSV protege celdas de texto.
-  Falta validar interrupción por cierre forzado y falta de espacio en móvil.
+  Se comprobó interrupción forzada de una restauración en un proceso Linux.
+  Falta reproducir cierre forzado y falta de espacio en móvil.
 - TASK-007 parcial. Búsqueda global con acentos y filtro por tipo, apertura
   de resultados entre períodos sin cambiar el contexto activo y navegación
   adaptable a ancho de pantalla. Falta revisión visual y con lector de pantalla
@@ -42,7 +43,7 @@ Rama de trabajo: `feat/atlas-mobile`, basada en el commit `95d23fec` de
   `storage.googleapis.com`. El borrador del entorno incluye una propuesta de
   acceso para instalar el SDK oficial. Linux carece de Xcode y de `/dev/kvm`.
 
-El PoC aprobó 4 pruebas y la aplicación aprobó 26. Análisis estático sin
+El PoC aprobó 4 pruebas y la aplicación aprobó 27. Análisis estático sin
 incidencias. Gradle instaló NDK 28.2 y Android SDK 35, pero el acceso a las
 dependencias Maven del motor de Flutter en `storage.googleapis.com` devuelve
 403. GitHub Actions generó el APK de 0.4.0 desde `7eb290c` (run
@@ -52,5 +53,5 @@ El corte 0.6.0 (run 49595146561) compiló y mostró la pantalla inicial en
 Android API 29. El mismo corte compiló para simulador iOS e informó destino
 mínimo 15.0. La aceptación mediante ejecución en iOS 15 sigue pendiente.
 
-Siguiente paso: confirmar compilación y recorrido integral de beta en
+El siguiente paso es confirmar la compilación y el recorrido integral de beta en
 Android API 29 e iOS, resolver cualquier fallo y registrar la evidencia.

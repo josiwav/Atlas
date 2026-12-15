@@ -126,7 +126,14 @@ class _DataScreenState extends State<DataScreen> {
         ),
       );
       if (accepted != true) return null;
-      await widget.repository.restore(preview);
+      await widget.repository.restore(
+        preview,
+        onPhase: (_) {
+          if (mounted) {
+            setState(() => message = 'Aplicando los registros en SQLite…');
+          }
+        },
+      );
       widget.onRestored();
       return 'Datos restaurados. La copia anterior está disponible en Datos.';
     } finally {

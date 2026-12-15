@@ -59,6 +59,8 @@ Future<void> createContinuitySchema(AtlasDatabase database) =>
   )
 ''');
 
+enum RestorePhase { applying }
+
 class BackupLease {
   const BackupLease(this.directory, this.file);
   final Directory directory;
@@ -500,37 +502,39 @@ class ContinuityRepository {
         _ => false,
       };
 
-  Future<void> _replace(AtlasDatabase database, Map<String, Rows> data) =>
-      database.transaction(() async {
-        await database.customStatement('PRAGMA defer_foreign_keys = ON');
-        await database.customStatement('DELETE FROM reminders');
-        await database.customStatement('DELETE FROM event_reminders');
-        for (final tab in _tables.reversed) {
-          await database.customStatement('DELETE FROM "$tab"');
-        }
-        for (final tab in _tables) {
-          for (final row in data[tab]!) {
-            final columns = row.keys.map((key) => '"$key"').join(', ');
-            final placeholders = List.filled(row.length, '?').join(', ');
-            await database.customStatement(
-              'INSERT INTO "$tab" ($columns) VALUES ($placeholders)',
-              row.values.toList(),
-            );
-          }
-        }
-        if ((await database.customSelect('PRAGMA foreign_key_check').get())
-            .isNotEmpty) {
-          throw const FormatException(
-            'La copia contiene relaciones inexistentes.',
-          );
-        }
-        final integrity = await database
-            .customSelect('PRAGMA quick_check')
-            .getSingle();
-        if (integrity.data.values.single != 'ok') {
-          throw const FormatException('La comprobación de SQLite falló.');
-        }
-      });
+  Future<void> _replace(
+    AtlasDatabase database,
+    Map<String, Rows> data, {
+    void Function(RestorePhase)? onPhase,
+  }) => database.transaction(() async {
+    await database.customStatement('PRAGMA defer_foreign_keys = ON');
+    await database.customStatement('DELETE FROM reminders');
+    await database.customStatement('DELETE FROM event_reminders');
+    for (final tab in _tables.reversed) {
+      await database.customStatement('DELETE FROM "$tab"');
+    }
+    onPhase?.call(RestorePhase.applying);
+    for (final tab in _tables) {
+      for (final row in data[tab]!) {
+        final columns = row.keys.map((key) => '"$key"').join(', ');
+        final placeholders = List.filled(row.length, '?').join(', ');
+        await database.customStatement(
+          'INSERT INTO "$tab" ($columns) VALUES ($placeholders)',
+          row.values.toList(),
+        );
+      }
+    }
+    if ((await database.customSelect('PRAGMA foreign_key_check').get())
+        .isNotEmpty) {
+      throw const FormatException('La copia contiene relaciones inexistentes.');
+    }
+    final integrity = await database
+        .customSelect('PRAGMA quick_check')
+        .getSingle();
+    if (integrity.data.values.single != 'ok') {
+      throw const FormatException('La comprobación de SQLite falló.');
+    }
+  });
 
   /// Copy files by digest before replacing records in one SQLite transaction.
   /// On failure, the previous rows remain active and their blobs stay readable.
@@ -539,7 +543,10 @@ class ContinuityRepository {
   Future<File?> previousBackup() async =>
       await _rollback.exists() ? _rollback : null;
 
-  Future<void> restore(BackupPreview incoming) async {
+  Future<void> restore(
+    BackupPreview incoming, {
+    void Function(RestorePhase)? onPhase,
+  }) async {
     final retained = await export();
     try {
       await retained.file.rename(_rollback.path);
@@ -551,7 +558,7 @@ class ContinuityRepository {
           );
         }
       }
-      await _replace(_db, incoming._rowsByTable);
+      await _replace(_db, incoming._rowsByTable, onPhase: onPhase);
     } finally {
       await retained.dispose();
     }

@@ -29,6 +29,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.kts
+            app/android/gradle/wrapper/gradle-wrapper.properties
+            app/pubspec.lock
       - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           flutter-version: '3.44.0'
@@ -39,7 +44,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
       - run: flutter --version
       - run: flutter pub get --enforce-lockfile
-      - run: dart format --output=none --set-exit-if-changed lib test integration_test
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test tool
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - name: Preflight regression tests
@@ -125,10 +130,13 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
           xcrun simctl launch "$device" com.example.atlas
+          xcrun simctl getenv "$device" SIMULATOR_RUNTIME_VERSION | tee build/atlas-ios-runtime.txt
           xcrun simctl io "$device" screenshot build/atlas-ios.png
           flutter test --no-pub integration_test/atlas_mobile_test.dart -d "$device" --reporter expanded
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: atlas-ios-simulator-screenshot
-          path: app/build/atlas-ios.png
+          path: |
+            app/build/atlas-ios.png
+            app/build/atlas-ios-runtime.txt
           if-no-files-found: error
