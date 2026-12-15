@@ -131,18 +131,36 @@ jobs:
           name: atlas-ios-simulator-app
           path: app/build/atlas-ios-simulator.zip
           if-no-files-found: error
-      - name: Launch and test on an available iPhone simulator
-        timeout-minutes: 12
+      - name: Boot an available iPhone simulator
+        timeout-minutes: 8
         run: |
-          device=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | last | .udid // empty')
-          test -n "$device"
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
-          xcrun simctl launch "$device" com.example.atlas
-          xcrun simctl getenv "$device" SIMULATOR_RUNTIME_VERSION | tee build/atlas-ios-runtime.txt
-          xcrun simctl io "$device" screenshot build/atlas-ios.png
-          flutter test --no-pub integration_test/atlas_mobile_test.dart -d "$device" --reporter expanded
+          available=$(xcrun simctl list devices available --json)
+          selected=$(jq -c '
+            [.devices | to_entries[]
+              | select(.key | contains("SimRuntime.iOS-"))
+              | .key as $runtime | .value[]
+              | select(.name | startswith("iPhone"))
+              | {udid,name,state,runtime:$runtime}]
+            | sort_by((.state == "Booted"), .runtime)
+            | last // empty
+          ' <<< "$available")
+          test -n "$selected"
+          simulator=$(jq -r '.udid' <<< "$selected")
+          runtime=$(jq -r '.runtime | split(".iOS-") | last' <<< "$selected")
+          echo "ATLAS_SIMULATOR=$simulator" >> "$GITHUB_ENV"
+          echo "ATLAS_SIMULATOR_RUNTIME=$runtime" >> "$GITHUB_ENV"
+          echo "::notice::Selected $(jq -r '.name' <<< "$selected") with iOS $runtime"
+          xcrun simctl bootstatus "$simulator" -b
+      - name: Install and launch the beta on iOS
+        timeout-minutes: 3
+        run: |
+          xcrun simctl install "$ATLAS_SIMULATOR" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$ATLAS_SIMULATOR" com.example.atlas
+          printf '%s\n' "$ATLAS_SIMULATOR_RUNTIME" > build/atlas-ios-runtime.txt
+          xcrun simctl io "$ATLAS_SIMULATOR" screenshot build/atlas-ios.png
+      - name: Run the complete academic journey on iOS
+        timeout-minutes: 12
+        run: flutter test --no-pub integration_test/atlas_mobile_test.dart -d "$ATLAS_SIMULATOR" --reporter expanded
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: atlas-ios-simulator-screenshot
