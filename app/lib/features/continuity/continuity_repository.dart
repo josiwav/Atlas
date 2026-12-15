@@ -41,6 +41,9 @@ const _tables = [
   'activity_documents',
   'proof_requirements',
   'period_changes',
+  'activity_drafts',
+  'activity_deadline_changes',
+  'inbox_documents',
 ];
 
 Future<void> createContinuitySchema(AtlasDatabase database) =>

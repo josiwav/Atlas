@@ -99,6 +99,14 @@ void main() {
         contents: Stream.value(utf8.encode('Original')),
       );
       final source = (await library.versions(id)).single;
+      await organization.captureDocument(source.id, source.name);
+      final captured = (await organization.inbox()).single;
+      final classified = await organization.saveActivity(
+        enrollment: enrollment,
+        title: 'Revisar guía',
+        inboxId: captured.id,
+      );
+      expect((await library.linked(activity: classified)).single.id, source.id);
       await library.link(source.id, activity: activity);
       await expectLater(
         library.saveRequirement(

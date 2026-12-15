@@ -301,6 +301,7 @@ class LibraryRepository {
         WHERE v.document_id = ? AND (
           EXISTS (SELECT 1 FROM enrollment_documents WHERE version_id = v.id) OR
           EXISTS (SELECT 1 FROM activity_documents WHERE version_id = v.id) OR
+          EXISTS (SELECT 1 FROM inbox_documents WHERE version_id = v.id) OR
           EXISTS (SELECT 1 FROM proof_requirements WHERE source_version_id = v.id)
         ) LIMIT 1
       ''',

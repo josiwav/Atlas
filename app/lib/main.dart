@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'core/storage/atlas_database.dart';
 import 'core/theme/atlas_theme.dart';
@@ -20,9 +22,15 @@ import 'features/organization/organization_screen.dart';
 import 'features/search/global_search.dart';
 import 'features/settings/settings_repository.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   tzdata.initializeTimeZones();
+  try {
+    final current = await FlutterTimezone.getLocalTimezone();
+    tz.setLocalLocation(tz.getLocation(current.identifier));
+  } catch (_) {
+    tz.setLocalLocation(tz.UTC);
+  }
   runApp(const AtlasBootstrap());
 }
 
@@ -144,17 +152,59 @@ class AtlasApp extends StatefulWidget {
   State<AtlasApp> createState() => _AtlasAppState();
 }
 
-class _AtlasAppState extends State<AtlasApp> {
+class _AtlasAppState extends State<AtlasApp> with WidgetsBindingObserver {
   late Future<AtlasSettings> _savedSettings = widget.settings.read();
   AtlasTheme? _selectedTheme;
   int _restoreGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _reconcile();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _reconcile();
+  }
+
+  Future<void> _reconcile() async {
+    try {
+      await widget.organization.reconcileReminders();
+    } catch (_) {
+      // Reminder reconciliation is independent of opening academic data.
+    }
+  }
 
   Future<void> _updateTheme(AtlasTheme selected) async {
     await widget.settings.updateTheme(selected);
     if (mounted) setState(() => _selectedTheme = selected);
   }
 
+  Future<void> _clearRestoredNotifications() async {
+    try {
+      await widget.organization.clearSystemReminders();
+    } catch (_) {
+      if (mounted) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger?.showSnackBar(
+          const SnackBar(
+            content: Text('Revisa los avisos de ATLAS en el dispositivo.'),
+          ),
+        );
+      }
+    }
+  }
+
   void _restoreState() {
+    _clearRestoredNotifications();
     setState(() {
       _savedSettings = widget.settings.read();
       _selectedTheme = null;

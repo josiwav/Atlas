@@ -1,15 +1,24 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../core/storage/atlas_database.dart';
 import '../academic/academic.dart';
 import 'activity.dart';
 import 'calendar.dart';
+import 'reminders.dart';
 
 class OrganizationRepository {
-  OrganizationRepository(this._db, {DateTime Function()? clock})
-    : now = clock ?? DateTime.now;
+  OrganizationRepository(
+    this._db, {
+    DateTime Function()? clock,
+    ReminderGateway? reminders,
+  }) : now = clock ?? DateTime.now,
+       _reminders = reminders ?? DeviceReminders();
   final AtlasDatabase _db;
   final DateTime Function() now;
+  final ReminderGateway _reminders;
+  Future<void> _scheduleQueue = Future<void>.value();
 
   String get _stamp => now().toUtc().toIso8601String();
 
@@ -100,92 +109,126 @@ class OrganizationRepository {
     int priority = 0,
     int? estimate,
     int? inboxId,
-  }) => _db.transaction(() async {
-    final owner = await _db
-        .customSelect(
-          'SELECT period_id FROM enrollments WHERE id = ?',
-          variables: [Variable(enrollment)],
-        )
-        .getSingleOrNull();
-    if (owner == null) {
-      throw const AcademicInputException('Selecciona una materia.');
-    }
-    await _periodOpen(owner.read<String>('period_id'));
-    if (estimate != null && estimate <= 0) {
-      throw const AcademicInputException(
-        'La duración debe ser mayor que cero.',
-      );
-    }
-    final name = requiredText(title, 'el título');
-    final kind = requiredText(type, 'el tipo de actividad');
-    final timestamp = _stamp;
-    final dueKind = deadline == null
-        ? null
-        : (deadline.civil ? 'civil' : 'instant');
-    if (id != null) {
-      await _editableActivity(id);
-      await _db.customStatement(
-        '''
+    String? draftKey,
+  }) async {
+    final saved = await _db.transaction(() async {
+      final owner = await _db
+          .customSelect(
+            'SELECT period_id FROM enrollments WHERE id = ?',
+            variables: [Variable(enrollment)],
+          )
+          .getSingleOrNull();
+      if (owner == null) {
+        throw const AcademicInputException('Selecciona una materia.');
+      }
+      await _periodOpen(owner.read<String>('period_id'));
+      if (estimate != null && estimate <= 0) {
+        throw const AcademicInputException(
+          'La duración debe ser mayor que cero.',
+        );
+      }
+      final name = requiredText(title, 'el título');
+      final kind = requiredText(type, 'el tipo de actividad');
+      final timestamp = _stamp;
+      final dueKind = deadline == null
+          ? null
+          : (deadline.civil ? 'civil' : 'instant');
+      if (id != null) {
+        await _editableActivity(id);
+        final previous = (await activity(id)).deadline;
+        if (previous?.value != deadline?.value ||
+            previous?.zone != deadline?.zone ||
+            previous?.civil != deadline?.civil) {
+          await _db.customStatement(
+            '''
+          INSERT INTO activity_deadline_changes (activity_id, prior_value, prior_kind, prior_zone, changed_at)
+          VALUES (?, ?, ?, ?, ?)
+        ''',
+            [
+              id,
+              previous?.value,
+              previous == null ? null : (previous.civil ? 'civil' : 'instant'),
+              previous?.zone,
+              timestamp,
+            ],
+          );
+        }
+
+        await _db.customStatement(
+          '''
         UPDATE activities SET enrollment_id = ?, title = ?, instructions = ?,
           due_value = ?, due_kind = ?, zone = ?, type = ?, priority = ?,
           estimate_minutes = ?, updated_at = ? WHERE id = ?
       ''',
-        [
-          enrollment,
-          name,
-          optionalText(instructions),
-          deadline?.value,
-          dueKind,
-          deadline?.zone,
-          kind,
-          priority,
-          estimate,
-          timestamp,
-          id,
-        ],
-      );
-      return id;
-    }
-    final row = await _db
-        .customSelect(
-          '''
+          [
+            enrollment,
+            name,
+            optionalText(instructions),
+            deadline?.value,
+            dueKind,
+            deadline?.zone,
+            kind,
+            priority,
+            estimate,
+            timestamp,
+            id,
+          ],
+        );
+        if (draftKey != null) await discardDraft(draftKey);
+        return id;
+      }
+      final row = await _db
+          .customSelect(
+            '''
       INSERT INTO activities
         (enrollment_id, title, instructions, due_value, due_kind, zone, type,
          priority, estimate_minutes, work_state, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) RETURNING id
     ''',
-          variables: [
-            Variable(enrollment),
-            Variable(name),
-            Variable(optionalText(instructions)),
-            Variable(deadline?.value),
-            Variable(dueKind),
-            Variable(deadline?.zone),
-            Variable(kind),
-            Variable(priority),
-            Variable(estimate),
-            Variable(timestamp),
-            Variable(timestamp),
-          ],
-        )
-        .getSingle();
-    final created = row.read<int>('id');
-    if (inboxId != null) {
-      final changed = await _db.customUpdate(
-        '''
+            variables: [
+              Variable(enrollment),
+              Variable(name),
+              Variable(optionalText(instructions)),
+              Variable(deadline?.value),
+              Variable(dueKind),
+              Variable(deadline?.zone),
+              Variable(kind),
+              Variable(priority),
+              Variable(estimate),
+              Variable(timestamp),
+              Variable(timestamp),
+            ],
+          )
+          .getSingle();
+      final created = row.read<int>('id');
+      if (inboxId != null) {
+        final changed = await _db.customUpdate(
+          '''
         UPDATE inbox_items SET classified_activity = ?
         WHERE id = ? AND classified_activity IS NULL AND archived_at IS NULL
       ''',
-        variables: [Variable(created), Variable(inboxId)],
-      );
-      if (changed != 1) {
-        throw const AcademicInputException(
-          'Esta captura ya se clasificó o se archivó.',
+          variables: [Variable(created), Variable(inboxId)],
+        );
+        if (changed != 1) {
+          throw const AcademicInputException(
+            'Esta captura ya se clasificó o se archivó.',
+          );
+        }
+
+        await _db.customStatement(
+          '''
+        INSERT INTO activity_documents (activity_id, version_id)
+        SELECT ?, version_id FROM inbox_documents WHERE inbox_id = ?
+      ''',
+          [created, inboxId],
         );
       }
-    }
-    return created;
-  });
+      if (draftKey != null) await discardDraft(draftKey);
+      return created;
+    });
+    if (id != null) await _refreshReminder(saved);
+    return saved;
+  }
 
   Future<void> updateWork(int id, WorkState state) => _db.transaction(() async {
     await _editableActivity(id);
@@ -195,13 +238,197 @@ class OrganizationRepository {
     );
   });
 
-  Future<void> cancelActivity(int id) => _db.transaction(() async {
-    await _editableActivity(id);
+  Future<void> cancelActivity(int id) async {
+    await _db.transaction(() async {
+      await _editableActivity(id);
+      await _db.customStatement(
+        'UPDATE activities SET canceled_at = ?, updated_at = ? WHERE id = ?',
+        [_stamp, _stamp, id],
+      );
+    });
+    await _refreshReminder(id);
+  }
+
+  Future<Map<String, dynamic>?> draft(String key) async {
+    final row = await _db
+        .customSelect(
+          'SELECT fields FROM activity_drafts WHERE key = ?',
+          variables: [Variable(key)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : Map<String, dynamic>.from(
+            jsonDecode(row.read<String>('fields')) as Map,
+          );
+  }
+
+  Future<void> saveDraft(String key, Map<String, Object?> fields) =>
+      _db.customStatement(
+        '''
+    INSERT INTO activity_drafts (key, fields) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET fields = excluded.fields
+  ''',
+        [key, jsonEncode(fields)],
+      );
+
+  Future<void> discardDraft(String key) =>
+      _db.customStatement('DELETE FROM activity_drafts WHERE key = ?', [key]);
+
+  Future<ActivityReminder?> reminder(int activityId) async {
+    final row = await _db
+        .customSelect(
+          'SELECT * FROM reminders WHERE activity_id = ?',
+          variables: [Variable(activityId)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : ActivityReminder(
+            activityId,
+            row.read<int>('offset_minutes'),
+            DateTime.parse(row.read<String>('utc_instant')),
+            ReminderState.values.byName(row.read<String>('state')),
+          );
+  }
+
+  Future<void> planReminder(int activityId, int minutes) async {
+    await _editableActivity(activityId);
+    if (minutes < 0 || minutes > 10080) {
+      throw const AcademicInputException(
+        'Elige un intervalo de hasta siete días.',
+      );
+    }
+    final instant = (await activity(
+      activityId,
+    )).deadline?.boundary.subtract(Duration(minutes: minutes));
+    if (instant == null || !instant.isAfter(now())) {
+      throw const AcademicInputException(
+        'El recordatorio necesita una fecha futura.',
+      );
+    }
     await _db.customStatement(
-      'UPDATE activities SET canceled_at = ?, updated_at = ? WHERE id = ?',
-      [_stamp, _stamp, id],
+      '''
+      INSERT INTO reminders (activity_id, utc_instant, state, offset_minutes) VALUES (?, ?, 'pending', ?)
+      ON CONFLICT (activity_id) DO UPDATE SET utc_instant = excluded.utc_instant,
+        offset_minutes = excluded.offset_minutes, state = 'pending'
+    ''',
+      [activityId, instant.toIso8601String(), minutes],
     );
+    await _refreshReminder(activityId, request: true);
+  }
+
+  Future<void> cancelReminder(int id) => _enqueue(() async {
+    if (await reminder(id) == null) return;
+    try {
+      await _reminders.cancel(id);
+      await _db.customStatement(
+        "UPDATE reminders SET state = 'canceled' WHERE activity_id = ?",
+        [id],
+      );
+    } catch (_) {
+      await _db.customStatement(
+        "UPDATE reminders SET state = 'error' WHERE activity_id = ?",
+        [id],
+      );
+      throw const AcademicInputException(
+        'No se pudo cancelar el aviso en el sistema.',
+      );
+    }
   });
+
+  Future<void> _enqueue(Future<void> Function() task) {
+    final work = _scheduleQueue.then((_) => task());
+    _scheduleQueue = work.then((_) {}, onError: (Object _) {});
+    return work;
+  }
+
+  Future<void> _refreshReminder(int id, {bool request = false}) => _enqueue(
+    () async {
+      final saved = await reminder(id);
+      if (saved == null || saved.state == ReminderState.canceled) return;
+      final item = await activity(id);
+      final instant = item.deadline?.boundary.subtract(
+        Duration(minutes: saved.offset),
+      );
+      final period = await _db
+          .customSelect(
+            '''
+      SELECT p.archived_at FROM periods p JOIN enrollments e ON e.period_id = p.id WHERE e.id = ?
+    ''',
+            variables: [Variable(item.enrollmentId)],
+          )
+          .getSingle();
+      ReminderState state;
+      try {
+        await _reminders.cancel(id);
+        if (item.canceled ||
+            instant == null ||
+            !instant.isAfter(now()) ||
+            item.delivery == Delivery.delivered ||
+            period.readNullable<String>('archived_at') != null) {
+          state = ReminderState.canceled;
+        } else if (!await _reminders.hasPermission(request: request)) {
+          state = ReminderState.denied;
+        } else {
+          await _reminders.schedule(id, instant);
+          state = ReminderState.scheduled;
+        }
+      } catch (_) {
+        state = ReminderState.error;
+      }
+      await _db.customStatement(
+        'UPDATE reminders SET state = ?, utc_instant = ? WHERE activity_id = ?',
+        [state.name, (instant ?? saved.instant).toIso8601String(), id],
+      );
+    },
+  );
+
+  Future<void> reconcileReminders() async {
+    final rows = await _db
+        .customSelect(
+          "SELECT activity_id FROM reminders WHERE state <> 'canceled'",
+        )
+        .get();
+    for (final row in rows) {
+      await _refreshReminder(row.read<int>('activity_id'));
+    }
+  }
+
+  Future<void> clearSystemReminders() => _enqueue(_reminders.cancelAll);
+
+  Future<void> captureDocument(int versionId, String label) =>
+      _db.transaction(() async {
+        final source = await _db
+            .customSelect(
+              '''
+      SELECT v.id FROM file_versions v JOIN documents d ON d.id = v.document_id
+      WHERE v.id = ? AND d.trashed_at IS NULL
+    ''',
+              variables: [Variable(versionId)],
+            )
+            .getSingleOrNull();
+        if (source == null) {
+          throw const AcademicInputException(
+            'El documento ya no está disponible.',
+          );
+        }
+        final row = await _db
+            .customSelect(
+              '''
+      INSERT INTO inbox_items (text, created_at) VALUES (?, ?) RETURNING id
+    ''',
+              variables: [
+                Variable(requiredText(label, 'el título')),
+                Variable(_stamp),
+              ],
+            )
+            .getSingle();
+        await _db.customStatement('INSERT INTO inbox_documents VALUES (?, ?)', [
+          row.read<int>('id'),
+          versionId,
+        ]);
+      });
 
   Future<List<Submission>> submissions(int id) async =>
       (await _db
@@ -225,40 +452,43 @@ class OrganizationRepository {
     Delivery kind,
     DateTime instant,
     String? note,
-  ) => _db.transaction(() async {
-    await _editableActivity(id);
-    final previous = await _db
-        .customSelect(
-          'SELECT id, kind FROM submissions WHERE activity_id = ? ORDER BY id DESC LIMIT 1',
-          variables: [Variable(id)],
-        )
-        .getSingleOrNull();
-    if (kind == Delivery.returned &&
-        previous?.read<String>('kind') != Delivery.delivered.name) {
-      throw const AcademicInputException(
-        'Registra una entrega antes de su devolución.',
-      );
-    }
-    final current = await activity(id);
-    final deadline = current.deadline;
-    await _db.customStatement(
-      '''
+  ) async {
+    await _db.transaction(() async {
+      await _editableActivity(id);
+      final previous = await _db
+          .customSelect(
+            'SELECT id, kind FROM submissions WHERE activity_id = ? ORDER BY id DESC LIMIT 1',
+            variables: [Variable(id)],
+          )
+          .getSingleOrNull();
+      if (kind == Delivery.returned &&
+          previous?.read<String>('kind') != Delivery.delivered.name) {
+        throw const AcademicInputException(
+          'Registra una entrega antes de su devolución.',
+        );
+      }
+      final current = await activity(id);
+      final deadline = current.deadline;
+      await _db.customStatement(
+        '''
       INSERT INTO submissions (activity_id, kind, occurred_at, note, deadline_at, was_late, prior_id)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     ''',
-      [
-        id,
-        kind.name,
-        instant.toUtc().toIso8601String(),
-        optionalText(note),
-        deadline?.boundary.toIso8601String(),
-        kind == Delivery.delivered && deadline != null
-            ? (deadline.passed(instant) ? 1 : 0)
-            : null,
-        previous?.read<int>('id'),
-      ],
-    );
-  });
+        [
+          id,
+          kind.name,
+          instant.toUtc().toIso8601String(),
+          optionalText(note),
+          deadline?.boundary.toIso8601String(),
+          kind == Delivery.delivered && deadline != null
+              ? (deadline.passed(instant) ? 1 : 0)
+              : null,
+          previous?.read<int>('id'),
+        ],
+      );
+    });
+    await _refreshReminder(id);
+  }
 
   Future<List<Subtask>> subtasks(int id) async =>
       (await _db
@@ -410,6 +640,86 @@ class OrganizationRepository {
         until == null ? null : civilDate(until),
       ],
     );
+  });
+
+  Future<void> splitEvent(
+    String period,
+    Occurrence occurrence,
+    DateTime replacement,
+    int minute,
+  ) => _db.transaction(() async {
+    await _periodOpen(period);
+    final event = occurrence.event;
+    final previousEnd = event.until;
+    if (previousEnd == null) {
+      throw const AcademicInputException('El evento no tiene una serie.');
+    }
+    final row = await _db
+        .customSelect(
+          'SELECT id FROM events WHERE id = ? AND period_id = ?',
+          variables: [Variable(event.id), Variable(period)],
+        )
+        .getSingleOrNull();
+    if (row == null) {
+      throw const AcademicInputException(
+        'El evento no pertenece al período actual.',
+      );
+    }
+    final day = civilDate(replacement);
+    final oldDay = DateTime.parse('${occurrence.key}T00:00:00Z');
+    final shift = DateTime.parse('${day}T00:00:00Z').difference(oldDay).inDays;
+    final end = civilDate(addCivilDays(DateTime.parse(previousEnd), shift));
+    final pending = await _db
+        .customSelect(
+          'SELECT * FROM event_exceptions WHERE event_id = ? AND original_date >= ?',
+          variables: [Variable(event.id), Variable(occurrence.key)],
+        )
+        .get();
+    await _db.customStatement(
+      'DELETE FROM event_exceptions WHERE event_id = ? AND original_date >= ?',
+      [event.id, occurrence.key],
+    );
+    final int target;
+    if (occurrence.key == event.day) {
+      target = event.id;
+      await _db.customStatement(
+        'UPDATE events SET first_date = ?, start_minute = ?, series_end = ? WHERE id = ?',
+        [day, minute, end, target],
+      );
+    } else {
+      await _db.customStatement(
+        'UPDATE events SET series_end = ? WHERE id = ?',
+        [civilDate(addCivilDays(oldDay, -1)), event.id],
+      );
+      final newEvent = await _db
+          .customSelect(
+            '''
+            INSERT INTO events (period_id, enrollment_id, title, kind, first_date, start_minute,
+              duration_minutes, all_day, zone, series_end)
+            SELECT period_id, enrollment_id, title, kind, ?, ?, duration_minutes, all_day, zone, ?
+            FROM events WHERE id = ? RETURNING id
+          ''',
+            variables: [
+              Variable(day),
+              Variable(minute),
+              Variable(end),
+              Variable(event.id),
+            ],
+          )
+          .getSingle();
+      target = newEvent.read<int>('id');
+    }
+    for (final exception in pending) {
+      final original = exception.read<String>('original_date');
+      if (original == occurrence.key) continue;
+      await _db
+          .customStatement('INSERT INTO event_exceptions VALUES (?, ?, ?, ?)', [
+            target,
+            civilDate(addCivilDays(DateTime.parse(original), shift)),
+            exception.readNullable<String>('override_date'),
+            exception.readNullable<int>('override_minute'),
+          ]);
+    }
   });
 
   Future<void> overrideEvent(

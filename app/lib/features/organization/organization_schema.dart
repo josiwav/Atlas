@@ -94,3 +94,33 @@ Future<void> createOrganizationSchema(AtlasDatabase database) async {
     await database.customStatement(statement);
   }
 }
+
+Future<void> extendOrganizationSchema(AtlasDatabase database) async {
+  await database.customStatement('''
+    ALTER TABLE reminders ADD COLUMN offset_minutes INTEGER NOT NULL DEFAULT 60
+    CHECK (offset_minutes BETWEEN 0 AND 10080)
+  ''');
+  await database.customStatement('''
+    CREATE TABLE activity_drafts (
+      key TEXT PRIMARY KEY,
+      fields TEXT NOT NULL
+    )
+  ''');
+  await database.customStatement('''
+    CREATE TABLE activity_deadline_changes (
+      id INTEGER PRIMARY KEY,
+      activity_id INTEGER NOT NULL REFERENCES activities(id),
+      prior_value TEXT,
+      prior_kind TEXT,
+      prior_zone TEXT,
+      changed_at TEXT NOT NULL
+    )
+  ''');
+  await database.customStatement('''
+    CREATE TABLE inbox_documents (
+      inbox_id INTEGER NOT NULL REFERENCES inbox_items(id),
+      version_id INTEGER NOT NULL REFERENCES file_versions(id),
+      PRIMARY KEY (inbox_id, version_id)
+    )
+  ''');
+}

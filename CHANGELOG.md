@@ -4,6 +4,9 @@
 
 - Búsqueda global de materias, actividades y documentos con filtros.
 - Navegación inferior en pantallas compactas y lateral desde 600 dp.
+- Recordatorios de actividades, borradores, división de series y
+  documentos en la bandeja. El visor solo comparte copias del directorio
+  temporal de ATLAS con el visor elegido.
 
 ## 0.6.0 · Continuidad
 

@@ -9,6 +9,7 @@ import '../library/library_screen.dart';
 import 'activity.dart';
 import 'calendar.dart';
 import 'organization_repository.dart';
+import 'reminders.dart';
 
 class OrganizationScreen extends StatefulWidget {
   const OrganizationScreen({
@@ -259,7 +260,11 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
             final data = await _data;
             if (mounted) {
               await _show(
-                InboxScreen(repository: widget.repository, data: data),
+                InboxScreen(
+                  repository: widget.repository,
+                  library: widget.library,
+                  data: data,
+                ),
               );
             }
           },
@@ -416,6 +421,58 @@ class _ActivityEditorState extends State<ActivityEditor> {
   bool busy = false;
   String? error;
 
+  late final String draftKey = widget.activity != null
+      ? 'activity:${widget.activity!.id}'
+      : widget.capture != null
+      ? 'inbox:${widget.capture!.id}'
+      : 'new:${widget.enrollments.firstOrNull?.periodId}';
+  late Future<Map<String, dynamic>?> savedDraft = widget.repository.draft(
+    draftKey,
+  );
+
+  Map<String, Object?> _draftFields() => {
+    'title': title.text,
+    'instructions': instructions.text,
+    'minutes': minutes.text,
+    'zone': zone.text,
+    'type': type,
+    'priority': priority,
+    'enrollment': enrollment,
+    'day': day?.toIso8601String(),
+    'hour': time?.hour,
+    'minute': time?.minute,
+  };
+
+  void _recover(Map<String, dynamic> values) => setState(() {
+    title.text = values['title'] as String;
+    instructions.text = values['instructions'] as String;
+    minutes.text = values['minutes'] as String;
+    zone.text = values['zone'] as String;
+    type = values['type'] as String;
+    priority = values['priority'] as int;
+    final owner = values['enrollment'] as String?;
+    if (widget.enrollments.any((item) => item.id == owner)) enrollment = owner;
+    day = DateTime.tryParse(values['day'] as String? ?? '');
+    time = values['hour'] == null
+        ? null
+        : TimeOfDay(
+            hour: values['hour'] as int,
+            minute: values['minute'] as int,
+          );
+  });
+
+  Future<void> _saveDraft() async {
+    setState(() => busy = true);
+    try {
+      await widget.repository.saveDraft(draftKey, _draftFields());
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) setState(() => error = 'No se pudo guardar el borrador.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   DateTime? _initialDate() {
     final deadline = widget.activity?.deadline;
     if (deadline == null) return null;
@@ -477,6 +534,7 @@ class _ActivityEditorState extends State<ActivityEditor> {
         priority: priority,
         estimate: estimate,
         inboxId: widget.capture?.id,
+        draftKey: draftKey,
       );
       if (mounted) Navigator.pop(context);
     } on AcademicInputException catch (failure) {
@@ -499,6 +557,18 @@ class _ActivityEditorState extends State<ActivityEditor> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          FutureBuilder(
+            future: savedDraft,
+            builder: (context, snapshot) {
+              final draft = snapshot.data;
+              if (draft == null) return const SizedBox.shrink();
+              return TextButton(
+                onPressed: busy ? null : () => _recover(draft),
+                child: const Text('Recuperar borrador'),
+              );
+            },
+          ),
+
           DropdownButtonFormField<String>(
             initialValue: enrollment,
             isExpanded: true,
@@ -623,6 +693,10 @@ class _ActivityEditorState extends State<ActivityEditor> {
             onPressed: busy ? null : _save,
             child: const Text('Guardar actividad'),
           ),
+          TextButton(
+            onPressed: busy ? null : _saveDraft,
+            child: const Text('Guardar borrador'),
+          ),
         ],
       ),
     ),
@@ -647,13 +721,16 @@ class ActivityDetails extends StatefulWidget {
 }
 
 class _ActivityDetailsState extends State<ActivityDetails> {
-  late Future<(Activity, List<Subtask>, List<Submission>)> _details = _load();
+  late Future<(Activity, List<Subtask>, List<Submission>, ActivityReminder?)>
+  _details = _load();
   bool busy = false;
 
-  Future<(Activity, List<Subtask>, List<Submission>)> _load() async => (
+  Future<(Activity, List<Subtask>, List<Submission>, ActivityReminder?)>
+  _load() async => (
     await widget.repository.activity(widget.id),
     await widget.repository.subtasks(widget.id),
     await widget.repository.submissions(widget.id),
+    await widget.repository.reminder(widget.id),
   );
 
   void _refresh() {
@@ -698,7 +775,7 @@ class _ActivityDetailsState extends State<ActivityDetails> {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final (item, subtasks, submissions) = snapshot.requireData;
+          final (item, subtasks, submissions, reminder) = snapshot.requireData;
           final editable =
               !item.canceled &&
               widget.data.activePeriod?.archived == false &&
@@ -787,6 +864,49 @@ class _ActivityDetailsState extends State<ActivityDetails> {
                 ),
                 child: const Text('Documentos y PROOF'),
               ),
+
+              if (item.deadline != null) ...[
+                Text('Recordatorio', style: style.titleLarge),
+                if (reminder != null)
+                  ListTile(
+                    title: Text(reminder.state.label),
+                    subtitle: Text(
+                      '${reminder.offset} minutos antes del vencimiento',
+                    ),
+                  ),
+                if (editable && item.delivery != Delivery.delivered)
+                  TextButton(
+                    onPressed: () async {
+                      await _editText(
+                        context,
+                        'Programar recordatorio',
+                        'Minutos antes del vencimiento',
+                        (text) {
+                          final minutes = int.tryParse(text);
+                          if (minutes == null) {
+                            throw const AcademicInputException(
+                              'Escribe los minutos como número entero.',
+                            );
+                          }
+                          return widget.repository.planReminder(
+                            item.id,
+                            minutes,
+                          );
+                        },
+                      );
+                      _refresh();
+                    },
+                    child: const Text('Programar recordatorio'),
+                  ),
+                if (editable &&
+                    reminder != null &&
+                    reminder.state != ReminderState.canceled)
+                  TextButton(
+                    onPressed: () =>
+                        _act(() => widget.repository.cancelReminder(item.id)),
+                    child: const Text('Cancelar recordatorio'),
+                  ),
+              ],
               Text('Historial de entregas', style: style.titleLarge),
               if (submissions.isEmpty) const Text('Sin entregas registradas.'),
               for (final submission in submissions)
@@ -918,6 +1038,7 @@ class _EventEditorState extends State<EventEditor> {
   late bool allDay = widget.occurrence?.event.allDay ?? false;
   DateTime? end;
   bool weekly = false;
+  bool futureOccurrences = false;
   bool busy = false;
   String kind = 'Clase';
   String? error;
@@ -938,7 +1059,14 @@ class _EventEditorState extends State<EventEditor> {
     try {
       final occurrence = widget.occurrence;
       final minute = allDay ? 0 : time.hour * 60 + time.minute;
-      if (occurrence != null) {
+      if (occurrence != null && futureOccurrences && !cancel) {
+        await widget.repository.splitEvent(
+          widget.periodId,
+          occurrence,
+          day,
+          minute,
+        );
+      } else if (occurrence != null) {
         await widget.repository.overrideEvent(
           widget.periodId,
           occurrence,
@@ -1084,6 +1212,15 @@ class _EventEditorState extends State<EventEditor> {
                   ),
                 ),
             ],
+
+            if (occurrence?.event.until != null)
+              SwitchListTile(
+                title: const Text('Aplicar desde esta ocurrencia'),
+                value: futureOccurrences,
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => futureOccurrences = value),
+              ),
             if (error case final message?)
               Semantics(liveRegion: true, child: Text(message)),
             const SizedBox(height: 16),
@@ -1104,8 +1241,14 @@ class _EventEditorState extends State<EventEditor> {
 }
 
 class InboxScreen extends StatefulWidget {
-  const InboxScreen({super.key, required this.repository, required this.data});
+  const InboxScreen({
+    super.key,
+    required this.repository,
+    required this.library,
+    required this.data,
+  });
   final OrganizationRepository repository;
+  final LibraryRepository library;
   final AcademicSnapshot data;
 
   @override
@@ -1137,6 +1280,51 @@ class _InboxScreenState extends State<InboxScreen> {
                 widget.repository.capture,
               );
               _refresh();
+            },
+          ),
+
+          OutlinedButton.icon(
+            icon: const Icon(Icons.attach_file),
+            label: const Text('Capturar documento de Biblioteca'),
+            onPressed: () async {
+              try {
+                final documents = await widget.library.documents();
+                if (!context.mounted) return;
+                final selected = await showDialog<LibraryDocument>(
+                  context: context,
+                  builder: (_) => SimpleDialog(
+                    title: const Text('Seleccionar documento'),
+                    children: [
+                      if (documents.isEmpty)
+                        const ListTile(
+                          title: Text(
+                            'Importa un archivo en Biblioteca primero.',
+                          ),
+                        ),
+                      for (final document in documents)
+                        SimpleDialogOption(
+                          onPressed: () => Navigator.pop(context, document),
+                          child: Text(document.title),
+                        ),
+                    ],
+                  ),
+                );
+                if (selected != null) {
+                  await widget.repository.captureDocument(
+                    selected.latest.id,
+                    selected.title,
+                  );
+                  _refresh();
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('No se pudo capturar el documento.'),
+                    ),
+                  );
+                }
+              }
             },
           ),
           const SizedBox(height: 16),
