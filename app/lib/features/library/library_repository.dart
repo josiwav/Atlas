@@ -7,6 +7,21 @@ import 'package:path/path.dart' as p;
 import '../../core/storage/atlas_database.dart';
 import '../academic/academic.dart';
 
+String validatedDocumentName(String name) {
+  if (name.isEmpty ||
+      name == '.' ||
+      name == '..' ||
+      name.length > 180 ||
+      name.contains('/') ||
+      name.contains('\\') ||
+      RegExp(r'[\x00-\x1f]').hasMatch(name)) {
+    throw const AcademicInputException(
+      'El archivo no tiene un nombre admitido.',
+    );
+  }
+  return name;
+}
+
 class BlobStore {
   BlobStore(this.root, {this.maxBytes = 100 * 1024 * 1024});
   final Directory root;
@@ -141,18 +156,12 @@ class LibraryRepository {
   final DateTime Function() _now;
   String get _stamp => _now().toUtc().toIso8601String();
 
-  String _safeName(String original) {
-    final name = p
+  String _safeName(String original) => validatedDocumentName(
+    p
         .basename(original.replaceAll('\\', '/'))
         .replaceAll(RegExp(r'[\x00-\x1f]'), '')
-        .trim();
-    if (name.isEmpty || name == '.' || name == '..' || name.length > 180) {
-      throw const AcademicInputException(
-        'El archivo no tiene un nombre admitido.',
-      );
-    }
-    return name;
-  }
+        .trim(),
+  );
 
   Future<int> importFile({
     required String originalName,

@@ -393,6 +393,168 @@ class OrganizationRepository {
     for (final row in rows) {
       await _refreshReminder(row.read<int>('activity_id'));
     }
+    await _reconcileEventReminders();
+  }
+
+  Future<EventReminder?> eventReminder(Occurrence occurrence) async {
+    final row = await _db
+        .customSelect(
+          'SELECT * FROM event_reminders WHERE event_id = ? AND occurrence_key = ?',
+          variables: [Variable(occurrence.event.id), Variable(occurrence.key)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : EventReminder(
+            row.read<int>('id'),
+            row.read<int>('offset_minutes'),
+            DateTime.parse(row.read<String>('utc_instant')),
+            ReminderState.values.byName(row.read<String>('state')),
+          );
+  }
+
+  Future<void> planEventReminder(
+    String period,
+    Occurrence occurrence,
+    int minutes,
+  ) async {
+    await _periodOpen(period);
+    final owner = await _db
+        .customSelect(
+          'SELECT id FROM events WHERE id = ? AND period_id = ?',
+          variables: [Variable(occurrence.event.id), Variable(period)],
+        )
+        .getSingleOrNull();
+    if (owner == null) {
+      throw const AcademicInputException(
+        'El evento no pertenece al período actual.',
+      );
+    }
+
+    final instant = occurrence.start.toUtc().subtract(
+      Duration(minutes: minutes),
+    );
+    if (minutes < 0 || minutes > 10080 || !instant.isAfter(now())) {
+      throw const AcademicInputException(
+        'El recordatorio debe quedar en el futuro, hasta siete días antes del evento.',
+      );
+    }
+    final row = await _db
+        .customSelect(
+          '''
+      INSERT INTO event_reminders (event_id, occurrence_key, offset_minutes, utc_instant, state)
+      VALUES (?, ?, ?, ?, 'pending')
+      ON CONFLICT (event_id, occurrence_key) DO UPDATE SET offset_minutes = excluded.offset_minutes,
+        utc_instant = excluded.utc_instant, state = 'pending'
+      RETURNING id
+    ''',
+          variables: [
+            Variable(occurrence.event.id),
+            Variable(occurrence.key),
+            Variable(minutes),
+            Variable(instant.toIso8601String()),
+          ],
+        )
+        .getSingle();
+    await _refreshEventReminder(row.read<int>('id'), request: true);
+  }
+
+  Future<void> cancelEventReminder(int id) => _enqueue(() async {
+    try {
+      await _reminders.cancel(-id);
+      await _db.customStatement(
+        "UPDATE event_reminders SET state = 'canceled' WHERE id = ?",
+        [id],
+      );
+    } catch (_) {
+      await _db.customStatement(
+        "UPDATE event_reminders SET state = 'error' WHERE id = ?",
+        [id],
+      );
+      throw const AcademicInputException(
+        'No se pudo cancelar el aviso en el sistema.',
+      );
+    }
+  });
+
+  Future<void> _refreshEventReminder(int id, {bool request = false}) =>
+      _enqueue(() async {
+        final row = await _db
+            .customSelect(
+              '''
+      SELECT r.*, e.first_date, e.series_end, e.start_minute, e.zone, p.archived_at,
+        x.original_date AS exception_key, x.override_date, x.override_minute
+      FROM event_reminders r JOIN events e ON e.id = r.event_id
+      JOIN periods p ON p.id = e.period_id LEFT JOIN event_exceptions x
+        ON x.event_id = r.event_id AND x.original_date = r.occurrence_key
+      WHERE r.id = ?
+    ''',
+              variables: [Variable(id)],
+            )
+            .getSingleOrNull();
+        if (row == null ||
+            row.read<String>('state') == ReminderState.canceled.name) {
+          return;
+        }
+        final key = row.read<String>('occurrence_key');
+        final occurrenceDay = row.readNullable<String>('exception_key') == null
+            ? key
+            : row.readNullable<String>('override_date');
+        final start =
+            row.readNullable<int>('override_minute') ??
+            row.read<int>('start_minute');
+        final instant = occurrenceDay == null
+            ? null
+            : localMinute(
+                DateTime.parse(occurrenceDay),
+                start,
+                row.read<String>('zone'),
+              ).toUtc().subtract(
+                Duration(minutes: row.read<int>('offset_minutes')),
+              );
+        final first = row.read<String>('first_date');
+        final last = row.readNullable<String>('series_end') ?? first;
+        final distance = DateTime.parse(
+          '${key}T00:00:00Z',
+        ).difference(DateTime.parse('${first}T00:00:00Z')).inDays;
+        ReminderState state;
+        try {
+          await _reminders.cancel(-id);
+          if (instant == null ||
+              !instant.isAfter(now()) ||
+              row.readNullable<String>('archived_at') != null ||
+              key.compareTo(first) < 0 ||
+              key.compareTo(last) > 0 ||
+              distance % 7 != 0) {
+            state = ReminderState.canceled;
+          } else if (!await _reminders.hasPermission(request: request)) {
+            state = ReminderState.denied;
+          } else {
+            await _reminders.schedule(-id, instant);
+            state = ReminderState.scheduled;
+          }
+        } catch (_) {
+          state = ReminderState.error;
+        }
+        await _db.customStatement(
+          'UPDATE event_reminders SET state = ?, utc_instant = ? WHERE id = ?',
+          [
+            state.name,
+            instant?.toIso8601String() ?? row.read<String>('utc_instant'),
+            id,
+          ],
+        );
+      });
+
+  Future<void> _reconcileEventReminders() async {
+    final rows = await _db
+        .customSelect(
+          "SELECT id FROM event_reminders WHERE state <> 'canceled'",
+        )
+        .get();
+    for (final row in rows) {
+      await _refreshEventReminder(row.read<int>('id'));
+    }
   }
 
   Future<void> clearSystemReminders() => _enqueue(_reminders.cancelAll);
@@ -647,111 +809,150 @@ class OrganizationRepository {
     Occurrence occurrence,
     DateTime replacement,
     int minute,
-  ) => _db.transaction(() async {
-    await _periodOpen(period);
-    final event = occurrence.event;
-    final previousEnd = event.until;
-    if (previousEnd == null) {
-      throw const AcademicInputException('El evento no tiene una serie.');
-    }
-    final row = await _db
-        .customSelect(
-          'SELECT id FROM events WHERE id = ? AND period_id = ?',
-          variables: [Variable(event.id), Variable(period)],
-        )
-        .getSingleOrNull();
-    if (row == null) {
-      throw const AcademicInputException(
-        'El evento no pertenece al período actual.',
-      );
-    }
-    final day = civilDate(replacement);
-    final oldDay = DateTime.parse('${occurrence.key}T00:00:00Z');
-    final shift = DateTime.parse('${day}T00:00:00Z').difference(oldDay).inDays;
-    final end = civilDate(addCivilDays(DateTime.parse(previousEnd), shift));
-    final pending = await _db
-        .customSelect(
-          'SELECT * FROM event_exceptions WHERE event_id = ? AND original_date >= ?',
-          variables: [Variable(event.id), Variable(occurrence.key)],
-        )
-        .get();
-    await _db.customStatement(
-      'DELETE FROM event_exceptions WHERE event_id = ? AND original_date >= ?',
-      [event.id, occurrence.key],
-    );
-    final int target;
-    if (occurrence.key == event.day) {
-      target = event.id;
-      await _db.customStatement(
-        'UPDATE events SET first_date = ?, start_minute = ?, series_end = ? WHERE id = ?',
-        [day, minute, end, target],
-      );
-    } else {
-      await _db.customStatement(
-        'UPDATE events SET series_end = ? WHERE id = ?',
-        [civilDate(addCivilDays(oldDay, -1)), event.id],
-      );
-      final newEvent = await _db
+  ) async {
+    await _db.transaction(() async {
+      await _periodOpen(period);
+      final event = occurrence.event;
+      final previousEnd = event.until;
+      if (previousEnd == null) {
+        throw const AcademicInputException('El evento no tiene una serie.');
+      }
+      final row = await _db
           .customSelect(
-            '''
+            'SELECT id FROM events WHERE id = ? AND period_id = ?',
+            variables: [Variable(event.id), Variable(period)],
+          )
+          .getSingleOrNull();
+      if (row == null) {
+        throw const AcademicInputException(
+          'El evento no pertenece al período actual.',
+        );
+      }
+      final day = civilDate(replacement);
+      final oldDay = DateTime.parse('${occurrence.key}T00:00:00Z');
+      final shift = DateTime.parse(
+        '${day}T00:00:00Z',
+      ).difference(oldDay).inDays;
+      final end = civilDate(addCivilDays(DateTime.parse(previousEnd), shift));
+      final pending = await _db
+          .customSelect(
+            'SELECT * FROM event_exceptions WHERE event_id = ? AND original_date >= ?',
+            variables: [Variable(event.id), Variable(occurrence.key)],
+          )
+          .get();
+      await _db.customStatement(
+        'DELETE FROM event_exceptions WHERE event_id = ? AND original_date >= ?',
+        [event.id, occurrence.key],
+      );
+      final int target;
+      if (occurrence.key == event.day) {
+        target = event.id;
+        await _db.customStatement(
+          'UPDATE events SET first_date = ?, start_minute = ?, series_end = ? WHERE id = ?',
+          [day, minute, end, target],
+        );
+      } else {
+        await _db.customStatement(
+          'UPDATE events SET series_end = ? WHERE id = ?',
+          [civilDate(addCivilDays(oldDay, -1)), event.id],
+        );
+        final newEvent = await _db
+            .customSelect(
+              '''
             INSERT INTO events (period_id, enrollment_id, title, kind, first_date, start_minute,
               duration_minutes, all_day, zone, series_end)
             SELECT period_id, enrollment_id, title, kind, ?, ?, duration_minutes, all_day, zone, ?
             FROM events WHERE id = ? RETURNING id
           ''',
-            variables: [
-              Variable(day),
-              Variable(minute),
-              Variable(end),
-              Variable(event.id),
-            ],
+              variables: [
+                Variable(day),
+                Variable(minute),
+                Variable(end),
+                Variable(event.id),
+              ],
+            )
+            .getSingle();
+        target = newEvent.read<int>('id');
+      }
+
+      final schedules = await _db
+          .customSelect(
+            '''
+      SELECT id, occurrence_key FROM event_reminders WHERE event_id = ? AND occurrence_key >= ?
+    ''',
+            variables: [Variable(event.id), Variable(occurrence.key)],
           )
-          .getSingle();
-      target = newEvent.read<int>('id');
-    }
-    for (final exception in pending) {
-      final original = exception.read<String>('original_date');
-      if (original == occurrence.key) continue;
-      await _db
-          .customStatement('INSERT INTO event_exceptions VALUES (?, ?, ?, ?)', [
+          .get();
+      for (final reminder in schedules) {
+        final id = reminder.read<int>('id');
+        await _db.customStatement(
+          "UPDATE event_reminders SET occurrence_key = 'moving-' || id WHERE id = ?",
+          [id],
+        );
+      }
+      for (final reminder in schedules) {
+        final shifted = civilDate(
+          addCivilDays(
+            DateTime.parse(reminder.read<String>('occurrence_key')),
+            shift,
+          ),
+        );
+        await _db.customStatement(
+          'UPDATE event_reminders SET event_id = ?, occurrence_key = ? WHERE id = ?',
+          [target, shifted, reminder.read<int>('id')],
+        );
+      }
+      for (final exception in pending) {
+        final original = exception.read<String>('original_date');
+        if (original == occurrence.key) continue;
+        await _db.customStatement(
+          'INSERT INTO event_exceptions VALUES (?, ?, ?, ?)',
+          [
             target,
             civilDate(addCivilDays(DateTime.parse(original), shift)),
             exception.readNullable<String>('override_date'),
             exception.readNullable<int>('override_minute'),
-          ]);
-    }
-  });
+          ],
+        );
+      }
+    });
+    await _reconcileEventReminders();
+  }
 
   Future<void> overrideEvent(
     String period,
     Occurrence occurrence, {
     DateTime? day,
     int? minute,
-  }) => _db.transaction(() async {
-    await _periodOpen(period);
-    final event = await _db
-        .customSelect(
-          'SELECT id FROM events WHERE id = ? AND period_id = ?',
-          variables: [Variable(occurrence.event.id), Variable(period)],
-        )
-        .getSingleOrNull();
-    if (event == null) {
-      throw const AcademicInputException(
-        'El evento no pertenece al período actual.',
-      );
-    }
-    await _db.customStatement(
-      '''
+  }) async {
+    await _db.transaction(() async {
+      await _periodOpen(period);
+      final event = await _db
+          .customSelect(
+            'SELECT id FROM events WHERE id = ? AND period_id = ?',
+            variables: [Variable(occurrence.event.id), Variable(period)],
+          )
+          .getSingleOrNull();
+      if (event == null) {
+        throw const AcademicInputException(
+          'El evento no pertenece al período actual.',
+        );
+      }
+      await _db.customStatement(
+        '''
       INSERT INTO event_exceptions (event_id, original_date, override_date, override_minute) VALUES (?, ?, ?, ?)
       ON CONFLICT(event_id, original_date) DO UPDATE
         SET override_date = excluded.override_date, override_minute = excluded.override_minute
     ''',
-      [
-        occurrence.event.id,
-        occurrence.key,
-        day == null ? null : civilDate(day),
-        minute,
-      ],
-    );
-  });
+        [
+          occurrence.event.id,
+          occurrence.key,
+          day == null ? null : civilDate(day),
+          minute,
+        ],
+      );
+    });
+    final saved = await eventReminder(occurrence);
+    if (saved != null) await _refreshEventReminder(saved.id);
+  }
 }

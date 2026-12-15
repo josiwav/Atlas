@@ -14,7 +14,7 @@ Rama de trabajo: `feat/atlas-mobile`, basada en el commit `95d23fec` de
   de estudio. El cambio de contexto conserva los datos y separa los programas.
 - TASK-003 parcial. Inicio, calendario semanal con excepciones, actividades,
   subtareas, historial de entrega, borradores, series divididas y bandeja de
-  texto/documentos funcionan con SQLite. Los recordatorios de actividades
+  texto/documentos funcionan con SQLite. Los recordatorios de actividades y eventos
   pasan pruebas de permiso y reprogramación con un adaptador de pruebas.
   Quedan por validar permiso, aviso y cancelación en un móvil real.
 - TASK-004 con pruebas en Linux. Esquemas por puntos, pesos y etiquetas, nota exacta,

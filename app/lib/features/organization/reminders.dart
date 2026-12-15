@@ -111,3 +111,12 @@ class DeviceReminders implements ReminderGateway {
     await _notifications.cancelAll();
   }
 }
+
+class EventReminder {
+  const EventReminder(this.id, this.offset, this.instant, this.state);
+
+  final int id;
+  final int offset;
+  final DateTime instant;
+  final ReminderState state;
+}

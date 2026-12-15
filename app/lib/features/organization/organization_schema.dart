@@ -124,3 +124,16 @@ Future<void> extendOrganizationSchema(AtlasDatabase database) async {
     )
   ''');
 }
+
+Future<void> createEventReminders(AtlasDatabase database) =>
+    database.customStatement('''
+  CREATE TABLE event_reminders (
+    id INTEGER PRIMARY KEY CHECK (id BETWEEN 1 AND 2147483647),
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    occurrence_key TEXT NOT NULL,
+    offset_minutes INTEGER NOT NULL CHECK (offset_minutes BETWEEN 0 AND 10080),
+    utc_instant TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('pending', 'scheduled', 'denied', 'canceled', 'error')),
+    UNIQUE (event_id, occurrence_key)
+  )
+''');

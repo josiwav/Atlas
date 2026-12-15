@@ -23,7 +23,7 @@ class AtlasDatabase extends GeneratedDatabase {
   );
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -47,6 +47,7 @@ class AtlasDatabase extends GeneratedDatabase {
       await createContinuitySchema(this);
       await extendOrganizationSchema(this);
       await createGradeObservations(this);
+      await createEventReminders(this);
     }),
     onUpgrade: (_, from, to) => transaction(() async {
       if (from == 1) {
@@ -74,6 +75,9 @@ class AtlasDatabase extends GeneratedDatabase {
       }
       if (from < 9) {
         await createGradeObservations(this);
+      }
+      if (from < 10) {
+        await createEventReminders(this);
       }
     }),
   );

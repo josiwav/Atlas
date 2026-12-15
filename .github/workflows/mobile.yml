@@ -57,6 +57,18 @@ jobs:
             echo "::error::Android build failed. $reason"
             exit 1
           fi
+      - name: Preserve the app APK and verify Android platform metadata
+        run: |
+          mkdir -p build/verified
+          cp build/app/outputs/flutter-apk/app-debug.apk build/verified/atlas-debug.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$aapt" dump badging build/verified/atlas-debug.apk > build/verified/manifest-summary.txt
+          grep -Fx "sdkVersion:'29'" build/verified/manifest-summary.txt
+          grep -Ex "targetSdkVersion:'(36|37)'" build/verified/manifest-summary.txt
+          if "$aapt" dump permissions build/verified/atlas-debug.apk | grep -E 'android.permission.READ_(MEDIA_|EXTERNAL_STORAGE)'; then
+            echo "::error::The app declares broad storage permissions."
+            exit 1
+          fi
       - name: Enable emulator access on the GitHub runner
         run: |
           printf 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"\n' |
@@ -70,15 +82,15 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: |
-            bash .github/smoke/android.sh
-            cd app
-            flutter test --no-pub integration_test/atlas_mobile_test.dart -d emulator-5554 --reporter expanded
+          script: >-
+            bash .github/smoke/android.sh &&
+            (cd app && flutter test --no-pub integration_test/atlas_mobile_test.dart
+            -d emulator-5554 --reporter expanded)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: atlas-android-debug
           path: |
-            app/build/app/outputs/flutter-apk/app-debug.apk
+            app/build/verified/atlas-debug.apk
             app/build/atlas-android-api29.png
           if-no-files-found: error
 

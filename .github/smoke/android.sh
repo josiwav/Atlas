@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-apk=app/build/app/outputs/flutter-apk/app-debug.apk
+apk=app/build/verified/atlas-debug.apk
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 29
 adb install "$apk"
 adb shell am start -W -n com.example.atlas/.MainActivity

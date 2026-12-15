@@ -249,7 +249,12 @@ void main() {
       );
       addTearDown(database.close);
       final academic = AcademicRepository(database);
-      final repository = OrganizationRepository(database);
+      final gateway = TestReminderGateway()..allowed = true;
+      final repository = OrganizationRepository(
+        database,
+        reminders: gateway,
+        clock: () => DateTime.utc(2026, 3, 1),
+      );
       final program = await academic.saveProgram(name: 'Ciencias');
       final period = await academic.savePeriod(
         programId: program,
@@ -274,6 +279,12 @@ void main() {
         DateTime.utc(2026, 3),
         DateTime.utc(2026, 4),
       );
+      await repository.planEventReminder(period, original[1], 20);
+      final reminder = (await repository.eventReminder(original[1]))!;
+      expect(
+        gateway.scheduled[-reminder.id],
+        DateTime.utc(2026, 3, 14, 14, 40),
+      );
       await repository.overrideEvent(period, original.last);
       await repository.splitEvent(
         period,
@@ -292,6 +303,16 @@ void main() {
         '2026-03-22',
       ]);
       expect(changed.map((event) => event.start.hour), [9, 10, 10]);
+      expect(
+        gateway.scheduled[-reminder.id],
+        DateTime.utc(2026, 3, 15, 15, 40),
+      );
+      await repository.overrideEvent(period, changed[1]);
+      expect(gateway.scheduled, isEmpty);
+      expect(
+        (await repository.eventReminder(changed[1]))?.state,
+        ReminderState.canceled,
+      );
     },
   );
 }

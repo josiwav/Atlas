@@ -8,6 +8,8 @@
   conservan el resultado vigente.
 - Corrección de la actualización de pantallas después de guardar o editar.
 - Iconos Android e iOS generados a partir del concepto visual de ATLAS.
+- Recordatorios por ocurrencia, conservación de borradores al salir y
+  validación de nombres y fechas civiles en copias restauradas.
 
 ## 0.7.0 · Experiencia
 

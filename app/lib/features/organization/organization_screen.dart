@@ -50,6 +50,74 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
     }
   }
 
+  void _openActivity(Activity item, AcademicSnapshot data) => _show(
+    ActivityDetails(
+      id: item.id,
+      data: data,
+      repository: widget.repository,
+      library: widget.library,
+    ),
+  );
+
+  String _dueLabel(BuildContext context, Deadline? due) {
+    if (due == null) return 'Sin fecha';
+    final parsed = DateTime.parse(due.value);
+    final date = due.civil
+        ? parsed
+        : tz.TZDateTime.from(parsed, tz.getLocation(due.zone));
+    final label = MaterialLocalizations.of(context).formatMediumDate(date);
+    return due.civil
+        ? label
+        : '$label · ${TimeOfDay.fromDateTime(date).format(context)}';
+  }
+
+  Widget _featuredActivity(
+    BuildContext context,
+    Activity item,
+    AcademicSnapshot data,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final text = dark ? colors.onSurface : colors.onPrimary;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: dark ? colors.primaryContainer : colors.primary,
+      child: InkWell(
+        onTap: () => _openActivity(item, data),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.overdue(widget.repository.now())
+                    ? 'Entrega vencida'
+                    : 'Próxima entrega',
+                style: theme.textTheme.labelLarge?.copyWith(color: text),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                item.title,
+                style: theme.textTheme.headlineSmall?.copyWith(color: text),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${item.course} · ${_dueLabel(context, item.deadline)}',
+                style: TextStyle(color: text),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Abrir actividad',
+                style: theme.textTheme.labelLarge?.copyWith(color: text),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   List<Widget> _activityList(AcademicSnapshot data) {
     final period = data.activePeriod!;
     return [
@@ -107,6 +175,10 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
               items.where((item) => item.deadline == null).toList(),
             _ => items,
           };
+          final featured = widget.home
+              ? visible.where((item) => item.deadline != null).firstOrNull
+              : null;
+          final others = visible.where((item) => item.id != featured?.id);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -114,7 +186,8 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
                 const ListTile(
                   title: Text('No hay actividades en esta vista.'),
                 ),
-              for (final item in visible.take(widget.home ? 5 : visible.length))
+              if (featured != null) _featuredActivity(context, featured, data),
+              for (final item in others.take(widget.home ? 4 : visible.length))
                 Card(
                   child: ListTile(
                     leading: Icon(
@@ -131,18 +204,11 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
                         else
                           item.delivery?.label ?? item.state.label,
                         if (item.overdue(widget.repository.now())) 'Vencida',
-                        item.deadline?.value.substring(0, 10) ?? 'Sin fecha',
+                        _dueLabel(context, item.deadline),
                       ].join(' · '),
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _show(
-                      ActivityDetails(
-                        id: item.id,
-                        data: data,
-                        repository: widget.repository,
-                        library: widget.library,
-                      ),
-                    ),
+                    onTap: () => _openActivity(item, data),
                   ),
                 ),
             ],
@@ -301,8 +367,15 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
-                  if (widget.home)
+                  if (widget.home) ...[
                     Text('Tu día académico', style: style.headlineLarge),
+                    Text(
+                      MaterialLocalizations.of(
+                        context,
+                      ).formatFullDate(widget.repository.now()),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   if (data.activePeriod == null)
                     const ListTile(
                       title: Text(
@@ -315,7 +388,6 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
                     ),
                     const SizedBox(height: 16),
                     if (widget.home) ...[
-                      Text('Próximas entregas', style: style.titleLarge),
                       ..._activityList(data),
                       const SizedBox(height: 24),
                       Text('Próximos eventos', style: style.titleLarge),
@@ -467,6 +539,48 @@ class _ActivityEditorState extends State<ActivityEditor> {
           );
   });
 
+  late final Map<String, Object?> _initialFields;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialFields = _draftFields();
+  }
+
+  Future<void> _leave() async {
+    if (busy) return;
+    final changed = _draftFields().entries.any(
+      (field) => field.value != _initialFields[field.key],
+    );
+    if (!changed) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final action = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Cambios sin guardar'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Seguir editando'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'discard'),
+            child: const Text('Salir sin guardar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'draft'),
+            child: const Text('Guardar borrador'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'discard') Navigator.of(context).pop();
+    if (action == 'draft') await _saveDraft();
+  }
+
   Future<void> _saveDraft() async {
     setState(() => busy = true);
     try {
@@ -553,160 +667,178 @@ class _ActivityEditorState extends State<ActivityEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.activity == null ? 'Nueva actividad' : 'Editar actividad',
-      ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          FutureBuilder(
-            future: savedDraft,
-            builder: (context, snapshot) {
-              final draft = snapshot.data;
-              if (draft == null) return const SizedBox.shrink();
-              return TextButton(
-                onPressed: busy ? null : () => _recover(draft),
-                child: const Text('Recuperar borrador'),
-              );
-            },
+  Widget build(BuildContext context) {
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            widget.activity == null ? 'Nueva actividad' : 'Editar actividad',
           ),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              FutureBuilder(
+                future: savedDraft,
+                builder: (context, snapshot) {
+                  final draft = snapshot.data;
+                  if (draft == null) return const SizedBox.shrink();
+                  return TextButton(
+                    onPressed: busy ? null : () => _recover(draft),
+                    child: const Text('Recuperar borrador'),
+                  );
+                },
+              ),
 
-          DropdownButtonFormField<String>(
-            initialValue: enrollment,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Materia'),
-            items: [
-              for (final item in widget.enrollments)
-                DropdownMenuItem(
-                  value: item.id,
+              DropdownButtonFormField<String>(
+                initialValue: enrollment,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Materia'),
+                items: [
+                  for (final item in widget.enrollments)
+                    DropdownMenuItem(
+                      value: item.id,
+                      child: Text(
+                        '${item.course.title} · ${item.attempt}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => enrollment = value),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: title,
+                enabled: !busy,
+                decoration: const InputDecoration(labelText: 'Título'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: instructions,
+                enabled: !busy,
+                minLines: 2,
+                maxLines: 5,
+                decoration: const InputDecoration(labelText: 'Instrucciones'),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: type,
+                decoration: const InputDecoration(labelText: 'Tipo'),
+                items: [
+                  for (final item in ['Tarea', 'Evaluación', 'Estudio', 'Otro'])
+                    DropdownMenuItem(value: item, child: Text(item)),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => type = value!),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: priority,
+                decoration: const InputDecoration(labelText: 'Prioridad'),
+                items: [
+                  for (final (index, label) in [
+                    'Normal',
+                    'Media',
+                    'Alta',
+                  ].indexed)
+                    DropdownMenuItem(value: index, child: Text(label)),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => priority = value!),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: minutes,
+                enabled: !busy,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Duración estimada (minutos)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event),
+                label: Text(
+                  day == null ? 'Añadir fecha (opcional)' : civilDate(day!),
+                ),
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final picked = await _pickDay(context, day);
+                        if (mounted && picked != null) {
+                          setState(() => day = picked);
+                        }
+                      },
+              ),
+              if (day != null) ...[
+                OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final picked = await showTimePicker(
+                            context: context,
+                            initialTime:
+                                time ?? const TimeOfDay(hour: 18, minute: 0),
+                          );
+                          if (mounted && picked != null) {
+                            setState(() => time = picked);
+                          }
+                        },
                   child: Text(
-                    '${item.course.title} · ${item.attempt}',
-                    overflow: TextOverflow.ellipsis,
+                    time == null
+                        ? 'Añadir hora (opcional)'
+                        : time!.format(context),
                   ),
                 ),
-            ],
-            onChanged: busy
-                ? null
-                : (value) => setState(() => enrollment = value),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: title,
-            enabled: !busy,
-            decoration: const InputDecoration(labelText: 'Título'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: instructions,
-            enabled: !busy,
-            minLines: 2,
-            maxLines: 5,
-            decoration: const InputDecoration(labelText: 'Instrucciones'),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: type,
-            decoration: const InputDecoration(labelText: 'Tipo'),
-            items: [
-              for (final item in ['Tarea', 'Evaluación', 'Estudio', 'Otro'])
-                DropdownMenuItem(value: item, child: Text(item)),
-            ],
-            onChanged: busy ? null : (value) => setState(() => type = value!),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            initialValue: priority,
-            decoration: const InputDecoration(labelText: 'Prioridad'),
-            items: [
-              for (final (index, label) in ['Normal', 'Media', 'Alta'].indexed)
-                DropdownMenuItem(value: index, child: Text(label)),
-            ],
-            onChanged: busy
-                ? null
-                : (value) => setState(() => priority = value!),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: minutes,
-            enabled: !busy,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Duración estimada (minutos)',
-            ),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.event),
-            label: Text(
-              day == null ? 'Añadir fecha (opcional)' : civilDate(day!),
-            ),
-            onPressed: busy
-                ? null
-                : () async {
-                    final picked = await _pickDay(context, day);
-                    if (mounted && picked != null) setState(() => day = picked);
-                  },
-          ),
-          if (day != null) ...[
-            OutlinedButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      final picked = await showTimePicker(
-                        context: context,
-                        initialTime:
-                            time ?? const TimeOfDay(hour: 18, minute: 0),
-                      );
-                      if (mounted && picked != null) {
-                        setState(() => time = picked);
-                      }
-                    },
-              child: Text(
-                time == null ? 'Añadir hora (opcional)' : time!.format(context),
+                if (time != null)
+                  TextButton(
+                    onPressed: busy ? null : () => setState(() => time = null),
+                    child: const Text('Quitar hora'),
+                  ),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          day = null;
+                          time = null;
+                        }),
+                  child: const Text('Quitar fecha'),
+                ),
+                TextField(
+                  controller: zone,
+                  enabled: !busy,
+                  decoration: const InputDecoration(
+                    labelText: 'Zona horaria IANA',
+                    hintText: 'America/Managua',
+                  ),
+                ),
+              ],
+              if (error case final message?)
+                Semantics(liveRegion: true, child: Text(message)),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: busy ? null : _save,
+                child: const Text('Guardar actividad'),
               ),
-            ),
-            if (time != null)
               TextButton(
-                onPressed: busy ? null : () => setState(() => time = null),
-                child: const Text('Quitar hora'),
+                onPressed: busy ? null : _saveDraft,
+                child: const Text('Guardar borrador'),
               ),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => setState(() {
-                      day = null;
-                      time = null;
-                    }),
-              child: const Text('Quitar fecha'),
-            ),
-            TextField(
-              controller: zone,
-              enabled: !busy,
-              decoration: const InputDecoration(
-                labelText: 'Zona horaria IANA',
-                hintText: 'America/Managua',
-              ),
-            ),
-          ],
-          if (error case final message?)
-            Semantics(liveRegion: true, child: Text(message)),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: busy ? null : _save,
-            child: const Text('Guardar actividad'),
+            ],
           ),
-          TextButton(
-            onPressed: busy ? null : _saveDraft,
-            child: const Text('Guardar borrador'),
-          ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class ActivityDetails extends StatefulWidget {
@@ -1053,6 +1185,32 @@ class _EventEditorState extends State<EventEditor> {
   String kind = 'Clase';
   String? error;
 
+  late Future<EventReminder?> _reminder = _loadReminder();
+
+  Future<EventReminder?> _loadReminder() async {
+    final occurrence = widget.occurrence;
+    return occurrence == null
+        ? null
+        : widget.repository.eventReminder(occurrence);
+  }
+
+  void _reloadReminder() {
+    if (mounted) {
+      setState(() {
+        _reminder = _loadReminder();
+      });
+    }
+  }
+
+  Future<void> _cancelReminder(EventReminder reminder) async {
+    try {
+      await widget.repository.cancelEventReminder(reminder.id);
+      _reloadReminder();
+    } on AcademicInputException catch (failure) {
+      if (mounted) setState(() => error = failure.message);
+    }
+  }
+
   @override
   void dispose() {
     for (final input in [title, zone, duration]) {
@@ -1231,6 +1389,57 @@ class _EventEditorState extends State<EventEditor> {
                     ? null
                     : (value) => setState(() => futureOccurrences = value),
               ),
+            if (occurrence != null) ...[
+              const SizedBox(height: 12),
+              FutureBuilder(
+                future: _reminder,
+                builder: (context, snapshot) {
+                  final reminder = snapshot.data;
+                  if (reminder == null) return const SizedBox.shrink();
+                  return ListTile(
+                    title: Text(reminder.state.label),
+                    subtitle: Text(
+                      '${reminder.offset} minutos antes del evento',
+                    ),
+                    trailing: reminder.state == ReminderState.canceled
+                        ? null
+                        : IconButton(
+                            tooltip: 'Cancelar recordatorio',
+                            onPressed: busy
+                                ? null
+                                : () => _cancelReminder(reminder),
+                            icon: const Icon(Icons.notifications_off_outlined),
+                          ),
+                  );
+                },
+              ),
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        await _editText(
+                          context,
+                          'Recordatorio del evento',
+                          'Minutos antes del evento',
+                          (value) {
+                            final minutes = int.tryParse(value);
+                            if (minutes == null) {
+                              throw const AcademicInputException(
+                                'Escribe los minutos como número entero.',
+                              );
+                            }
+                            return widget.repository.planEventReminder(
+                              widget.periodId,
+                              occurrence,
+                              minutes,
+                            );
+                          },
+                        );
+                        _reloadReminder();
+                      },
+                child: const Text('Programar recordatorio del evento'),
+              ),
+            ],
             if (error case final message?)
               Semantics(liveRegion: true, child: Text(message)),
             const SizedBox(height: 16),

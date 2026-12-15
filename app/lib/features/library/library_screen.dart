@@ -48,7 +48,9 @@ Future<void> _openVersion(
     }
   }
   final stage = await copies.createTemp('viewer-');
-  final copy = await file.copy(p.join(stage.path, version.name));
+  final copy = await file.copy(
+    p.join(stage.path, validatedDocumentName(version.name)),
+  );
   final result = await OpenFilex.open(copy.path, type: version.mime);
   if (result.type != ResultType.done) {
     await stage.delete(recursive: true);
@@ -66,7 +68,7 @@ Future<void> _export(
   final mime = version.mime ?? 'application/octet-stream';
   if (FilePicker.supportsSaveFileFromStream) {
     await FilePicker.saveFileFromStream(
-      fileName: version.name,
+      fileName: validatedDocumentName(version.name),
       data: file.openRead().map(
         (chunk) => chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
       ),
@@ -74,7 +76,7 @@ Future<void> _export(
     );
   } else {
     await FilePicker.saveFile(
-      fileName: version.name,
+      fileName: validatedDocumentName(version.name),
       bytes: await file.readAsBytes(),
       mimeType: mime,
     );

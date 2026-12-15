@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/storage/atlas_database.dart';
 import '../academic/academic.dart';
@@ -429,10 +430,65 @@ class ContinuityRepository {
       if (parsed['settings']!.length != 1) {
         throw const FormatException('Faltan ajustes de aplicación.');
       }
+      _validateDomain(parsed);
       await _replace(staging, parsed);
       return parsed;
     } finally {
       await staging.close();
+    }
+  }
+
+  void _validateDomain(Map<String, Rows> data) {
+    const dateColumns = {
+      'periods': ['starts_on', 'ends_on'],
+      'events': ['first_date', 'series_end'],
+      'event_exceptions': ['original_date', 'override_date'],
+    };
+    for (final entry in dateColumns.entries) {
+      for (final row in data[entry.key]!) {
+        for (final column in entry.value) {
+          final date = row[column] as String?;
+          if (date != null) _checkDate(date);
+        }
+      }
+    }
+    for (final event in data['events']!) {
+      _checkZone(event['zone'] as String);
+    }
+    for (final activity in data['activities']!) {
+      final value = activity['due_value'] as String?;
+      if (value == null) continue;
+      _checkZone(activity['zone'] as String);
+      if (activity['due_kind'] == 'civil') {
+        _checkDate(value);
+      } else if (!DateTime.parse(value).isUtc) {
+        throw const FormatException(
+          'La fecha de vencimiento debe expresar un instante UTC.',
+        );
+      }
+    }
+    for (final file in data['file_versions']!) {
+      validatedDocumentName(file['original_name'] as String);
+    }
+  }
+
+  void _checkDate(String date) {
+    final parsed = DateTime.tryParse(date);
+    if (parsed == null || civilDate(parsed) != date) {
+      throw const FormatException(
+        'La copia incluye una fecha civil no válida.',
+      );
+    }
+  }
+
+  void _checkZone(String name) {
+    if (name == 'UTC') return;
+    try {
+      tz.getLocation(name);
+    } on tz.LocationNotFoundException {
+      throw const FormatException(
+        'La copia incluye una zona horaria no válida.',
+      );
     }
   }
 
@@ -448,6 +504,7 @@ class ContinuityRepository {
       database.transaction(() async {
         await database.customStatement('PRAGMA defer_foreign_keys = ON');
         await database.customStatement('DELETE FROM reminders');
+        await database.customStatement('DELETE FROM event_reminders');
         for (final tab in _tables.reversed) {
           await database.customStatement('DELETE FROM "$tab"');
         }
