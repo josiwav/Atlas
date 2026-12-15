@@ -3,6 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/storage/atlas_database.dart';
 import 'core/theme/atlas_theme.dart';
+import 'features/academic/academic_repository.dart';
+import 'features/academic/academic_screen.dart';
 import 'features/settings/settings_repository.dart';
 
 void main() {
@@ -18,16 +20,16 @@ class AtlasBootstrap extends StatefulWidget {
 }
 
 class _AtlasBootstrapState extends State<AtlasBootstrap> {
-  late Future<LocalSettingsRepository> _startup = _open();
+  late Future<AtlasDatabase> _startup = _open();
   AtlasDatabase? _database;
 
-  Future<LocalSettingsRepository> _open() async {
+  Future<AtlasDatabase> _open() async {
     final database = await AtlasDatabase.openPrivate();
     final repository = LocalSettingsRepository(database);
     try {
       await repository.read();
       _database = database;
-      return repository;
+      return database;
     } catch (_) {
       await database.close();
       rethrow;
@@ -42,12 +44,20 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<LocalSettingsRepository>(
+    return FutureBuilder<AtlasDatabase>(
       future: _startup,
       builder: (context, snapshot) {
-        if (snapshot.hasData) return AtlasApp(settings: snapshot.requireData);
+        if (snapshot.hasData) {
+          final database = snapshot.requireData;
+          return AtlasApp(
+            settings: LocalSettingsRepository(database),
+            academic: AcademicRepository(database),
+          );
+        }
         return MaterialApp(
           locale: const Locale('es'),
+          supportedLocales: const [Locale('es')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: atlasTheme(Brightness.light),
           darkTheme: atlasTheme(Brightness.dark),
           home: Scaffold(
@@ -84,9 +94,10 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
 }
 
 class AtlasApp extends StatefulWidget {
-  const AtlasApp({super.key, required this.settings});
+  const AtlasApp({super.key, required this.settings, required this.academic});
 
   final SettingsRepository settings;
+  final AcademicRepository academic;
 
   @override
   State<AtlasApp> createState() => _AtlasAppState();
@@ -95,6 +106,11 @@ class AtlasApp extends StatefulWidget {
 class _AtlasAppState extends State<AtlasApp> {
   late final Future<AtlasSettings> _savedSettings = widget.settings.read();
   AtlasTheme? _selectedTheme;
+
+  Future<void> _updateTheme(AtlasTheme selected) async {
+    await widget.settings.updateTheme(selected);
+    if (mounted) setState(() => _selectedTheme = selected);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -111,12 +127,16 @@ class _AtlasAppState extends State<AtlasApp> {
           theme: atlasTheme(Brightness.light),
           darkTheme: atlasTheme(Brightness.dark),
           themeMode: ThemeMode.values.byName(theme.name),
-          home: _FoundationScreen(
-            theme: theme,
-            updateTheme: (selected) async {
-              await widget.settings.updateTheme(selected);
-              if (mounted) setState(() => _selectedTheme = selected);
-            },
+          home: Builder(
+            builder: (context) => AcademicScreen(
+              repository: widget.academic,
+              onSettings: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      AppearanceScreen(theme: theme, updateTheme: _updateTheme),
+                ),
+              ),
+            ),
           ),
         );
       },
@@ -124,24 +144,30 @@ class _AtlasAppState extends State<AtlasApp> {
   }
 }
 
-class _FoundationScreen extends StatefulWidget {
-  const _FoundationScreen({required this.theme, required this.updateTheme});
+class AppearanceScreen extends StatefulWidget {
+  const AppearanceScreen({
+    super.key,
+    required this.theme,
+    required this.updateTheme,
+  });
 
   final AtlasTheme theme;
   final Future<void> Function(AtlasTheme) updateTheme;
 
   @override
-  State<_FoundationScreen> createState() => _FoundationScreenState();
+  State<AppearanceScreen> createState() => _AppearanceScreenState();
 }
 
-class _FoundationScreenState extends State<_FoundationScreen> {
+class _AppearanceScreenState extends State<AppearanceScreen> {
+  late AtlasTheme _selected = widget.theme;
   bool _saving = false;
 
   Future<void> _select(AtlasTheme theme) async {
-    if (_saving || theme == widget.theme) return;
+    if (_saving || theme == _selected) return;
     setState(() => _saving = true);
     try {
       await widget.updateTheme(theme);
+      if (mounted) setState(() => _selected = theme);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -155,9 +181,8 @@ class _FoundationScreenState extends State<_FoundationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('ATLAS')),
+      appBar: AppBar(title: const Text('Apariencia')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -165,23 +190,9 @@ class _FoundationScreenState extends State<_FoundationScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               children: [
-                Icon(
-                  Icons.explore_outlined,
-                  size: 56,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(height: 24),
-                Text('Tu aprendizaje, tu recorrido', style: text.headlineLarge),
-                const SizedBox(height: 12),
-                const Text(
-                  'Tu espacio académico funciona sin cuenta y sin conexión.',
-                ),
-                const SizedBox(height: 32),
-                Text('Apariencia', style: text.titleLarge),
-                const SizedBox(height: 12),
                 Card(
                   child: RadioGroup<AtlasTheme>(
-                    groupValue: widget.theme,
+                    groupValue: _selected,
                     onChanged: (selected) {
                       if (selected != null) _select(selected);
                     },
