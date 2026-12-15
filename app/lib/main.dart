@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'core/app_version.dart';
 import 'core/storage/atlas_database.dart';
 import 'core/theme/atlas_theme.dart';
 import 'features/academic/academic_repository.dart';
@@ -504,6 +505,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   icon: const Icon(Icons.archive_outlined),
                   label: const Text('Datos y copias de seguridad'),
                   onPressed: () => widget.onData(context),
+                ),
+                TextButton(
+                  onPressed: () => showLicensePage(
+                    context: context,
+                    applicationName: 'ATLAS',
+                    applicationVersion: atlasVersion,
+                  ),
+                  child: const Text('Licencias'),
                 ),
               ],
             ),

@@ -9,6 +9,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/app_version.dart';
 import '../../core/storage/atlas_database.dart';
 import '../academic/academic.dart';
 import '../library/library_repository.dart';
@@ -167,7 +168,7 @@ class ContinuityRepository {
         jsonEncode({
           'formatVersion': 1,
           'schemaVersion': _db.schemaVersion,
-          'appVersion': '1.0.0-beta.1',
+          'appVersion': atlasVersion,
           'createdAtUtc': now.toIso8601String(),
           'profileId': snapshot['profile']!.firstOrNull?['id'],
           'entries': entries,
