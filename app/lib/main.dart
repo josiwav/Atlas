@@ -10,6 +10,8 @@ import 'core/storage/atlas_database.dart';
 import 'core/theme/atlas_theme.dart';
 import 'features/academic/academic_repository.dart';
 import 'features/academic/academic_screen.dart';
+import 'features/continuity/continuity_repository.dart';
+import 'features/continuity/continuity_screen.dart';
 import 'features/grades/grade_repository.dart';
 import 'features/library/library_repository.dart';
 import 'features/library/library_screen.dart';
@@ -63,14 +65,17 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
       builder: (context, snapshot) {
         if (snapshot.hasData) {
           final (database, root) = snapshot.requireData;
+          final blobs = BlobStore(Directory(p.join(root.path, 'assets')));
           return AtlasApp(
             settings: LocalSettingsRepository(database),
             academic: AcademicRepository(database),
             organization: OrganizationRepository(database),
             grades: GradeRepository(database),
-            library: LibraryRepository(
+            library: LibraryRepository(database, blobs),
+            continuity: ContinuityRepository(
               database,
-              BlobStore(Directory(p.join(root.path, 'assets'))),
+              blobs,
+              Directory(p.join(root.path, 'backups')),
             ),
           );
         }
@@ -121,6 +126,7 @@ class AtlasApp extends StatefulWidget {
     required this.organization,
     required this.grades,
     required this.library,
+    required this.continuity,
   });
 
   final SettingsRepository settings;
@@ -128,18 +134,28 @@ class AtlasApp extends StatefulWidget {
   final OrganizationRepository organization;
   final GradeRepository grades;
   final LibraryRepository library;
+  final ContinuityRepository continuity;
 
   @override
   State<AtlasApp> createState() => _AtlasAppState();
 }
 
 class _AtlasAppState extends State<AtlasApp> {
-  late final Future<AtlasSettings> _savedSettings = widget.settings.read();
+  late Future<AtlasSettings> _savedSettings = widget.settings.read();
   AtlasTheme? _selectedTheme;
+  int _restoreGeneration = 0;
 
   Future<void> _updateTheme(AtlasTheme selected) async {
     await widget.settings.updateTheme(selected);
     if (mounted) setState(() => _selectedTheme = selected);
+  }
+
+  void _restoreState() {
+    setState(() {
+      _savedSettings = widget.settings.read();
+      _selectedTheme = null;
+      _restoreGeneration++;
+    });
   }
 
   @override
@@ -159,14 +175,27 @@ class _AtlasAppState extends State<AtlasApp> {
           themeMode: ThemeMode.values.byName(theme.name),
           home: Builder(
             builder: (context) => _MobileNavigation(
+              key: ValueKey(_restoreGeneration),
               academic: widget.academic,
               organization: widget.organization,
               grades: widget.grades,
               library: widget.library,
+              continuity: widget.continuity,
               onSettings: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) =>
-                      AppearanceScreen(theme: theme, updateTheme: _updateTheme),
+                  builder: (_) => AppearanceScreen(
+                    theme: theme,
+                    updateTheme: _updateTheme,
+                    onData: (routeContext) =>
+                        Navigator.of(routeContext).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => DataScreen(
+                              repository: widget.continuity,
+                              onRestored: _restoreState,
+                            ),
+                          ),
+                        ),
+                  ),
                 ),
               ),
             ),
@@ -179,10 +208,12 @@ class _AtlasAppState extends State<AtlasApp> {
 
 class _MobileNavigation extends StatefulWidget {
   const _MobileNavigation({
+    super.key,
     required this.academic,
     required this.organization,
     required this.grades,
     required this.library,
+    required this.continuity,
     required this.onSettings,
   });
 
@@ -190,6 +221,7 @@ class _MobileNavigation extends StatefulWidget {
   final OrganizationRepository organization;
   final GradeRepository grades;
   final LibraryRepository library;
+  final ContinuityRepository continuity;
   final VoidCallback onSettings;
 
   @override
@@ -229,6 +261,7 @@ class _MobileNavigationState extends State<_MobileNavigation> {
         repository: widget.academic,
         grades: widget.grades,
         library: widget.library,
+        continuity: widget.continuity,
         onSettings: widget.onSettings,
       ),
     };
@@ -248,10 +281,12 @@ class AppearanceScreen extends StatefulWidget {
     super.key,
     required this.theme,
     required this.updateTheme,
+    required this.onData,
   });
 
   final AtlasTheme theme;
   final Future<void> Function(AtlasTheme) updateTheme;
+  final void Function(BuildContext) onData;
 
   @override
   State<AppearanceScreen> createState() => _AppearanceScreenState();
@@ -315,6 +350,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.archive_outlined),
+                  label: const Text('Datos y copias de seguridad'),
+                  onPressed: () => widget.onData(context),
                 ),
               ],
             ),

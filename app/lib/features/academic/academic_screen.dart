@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../continuity/continuity_repository.dart';
+import '../continuity/continuity_screen.dart';
 import '../grades/grade_repository.dart';
 import '../grades/grades_screen.dart';
 import '../library/library_repository.dart';
@@ -13,12 +15,14 @@ class AcademicScreen extends StatefulWidget {
     required this.repository,
     required this.grades,
     required this.library,
+    required this.continuity,
     required this.onSettings,
   });
 
   final AcademicRepository repository;
   final GradeRepository grades;
   final LibraryRepository library;
+  final ContinuityRepository continuity;
   final VoidCallback onSettings;
 
   @override
@@ -507,6 +511,20 @@ class _AcademicScreenState extends State<AcademicScreen> {
                                       onPressed: () =>
                                           _editPeriod(program, period),
                                       child: const Text('Editar período'),
+                                    ),
+                                  if (period != null)
+                                    TextButton(
+                                      onPressed: () => _open(
+                                        PeriodClosureScreen(
+                                          period: period,
+                                          repository: widget.continuity,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        period.archived
+                                            ? 'Reabrir período'
+                                            : 'Archivar período',
+                                      ),
                                     ),
                                 ],
                               ),

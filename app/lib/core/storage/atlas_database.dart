@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import '../../features/academic/academic_schema.dart';
+import '../../features/continuity/continuity_repository.dart';
 import '../../features/grades/grade_schema.dart';
 import '../../features/library/library_schema.dart';
 import '../../features/organization/organization_schema.dart';
@@ -22,7 +23,7 @@ class AtlasDatabase extends GeneratedDatabase {
   );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -43,6 +44,7 @@ class AtlasDatabase extends GeneratedDatabase {
       await createOrganizationSchema(this);
       await createGradeSchema(this);
       await createLibrarySchema(this);
+      await createContinuitySchema(this);
     }),
     onUpgrade: (_, from, to) => transaction(() async {
       if (from == 1) {
@@ -61,6 +63,9 @@ class AtlasDatabase extends GeneratedDatabase {
       }
       if (from < 6) {
         await createLibrarySchema(this);
+      }
+      if (from < 7) {
+        await createContinuitySchema(this);
       }
     }),
   );

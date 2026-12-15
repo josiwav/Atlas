@@ -1,6 +1,12 @@
 # Cambios
 
-## En desarrollo · 0.5.0
+## En desarrollo · 0.6.0
+
+- Copia ZIP lógica con verificación, restauración con copia previa y CSV de
+  trayectoria.
+- Cierre y reapertura de períodos con motivo y recuento previo.
+
+## 0.5.0 · Biblioteca
 
 - Biblioteca privada con importación, archivos deduplicados, historiales de
   versiones, vínculos y papelera recuperable.
