@@ -76,10 +76,11 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
         if (snapshot.hasData) {
           final (database, root) = snapshot.requireData;
           final blobs = BlobStore(Directory(p.join(root.path, 'assets')));
+          final organization = OrganizationRepository(database);
           return AtlasApp(
             settings: LocalSettingsRepository(database),
             academic: AcademicRepository(database),
-            organization: OrganizationRepository(database),
+            organization: organization,
             grades: GradeRepository(database),
             library: LibraryRepository(database, blobs),
             search: GlobalSearchRepository(database),
@@ -87,6 +88,7 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
               database,
               blobs,
               Directory(p.join(root.path, 'backups')),
+              onPeriodChange: organization.reconcileReminders,
             ),
           );
         }
@@ -243,6 +245,7 @@ class _AtlasAppState extends State<AtlasApp> with WidgetsBindingObserver {
                   builder: (_) => AppearanceScreen(
                     theme: theme,
                     updateTheme: _updateTheme,
+                    readTheme: () async => (await widget.settings.read()).theme,
                     onData: (routeContext) =>
                         Navigator.of(routeContext).push<void>(
                           MaterialPageRoute(
@@ -430,12 +433,14 @@ class AppearanceScreen extends StatefulWidget {
     super.key,
     required this.theme,
     required this.updateTheme,
+    required this.readTheme,
     required this.onData,
   });
 
   final AtlasTheme theme;
   final Future<void> Function(AtlasTheme) updateTheme;
-  final void Function(BuildContext) onData;
+  final Future<void> Function(BuildContext) onData;
+  final Future<AtlasTheme> Function() readTheme;
 
   @override
   State<AppearanceScreen> createState() => _AppearanceScreenState();
@@ -504,7 +509,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.archive_outlined),
                   label: const Text('Datos y copias de seguridad'),
-                  onPressed: () => widget.onData(context),
+                  onPressed: () async {
+                    await widget.onData(context);
+                    final updated = await widget.readTheme();
+                    if (mounted) setState(() => _selected = updated);
+                  },
                 ),
                 TextButton(
                   onPressed: () => showLicensePage(

@@ -139,8 +139,24 @@ void main() {
         title: 'Laboratorio',
       );
       final period = (await academic.load()).activePeriod!;
+      final notificationStates = <bool>[];
+      final withNotifications = ContinuityRepository(
+        database,
+        library.blobs,
+        Directory(p.join(root.path, 'copies')),
+        onPeriodChange: () async {
+          notificationStates.add(
+            (await academic.load()).activePeriod!.archived,
+          );
+        },
+      );
+
       expect(await data.closingCounts(id), (1, 1, 0, 0));
-      await data.updatePeriodArchive(period, true, 'Fin del período');
+      await withNotifications.updatePeriodArchive(
+        period,
+        true,
+        'Fin del período',
+      );
       final archived = (await academic.load()).activePeriod!;
       expect(archived.archived, isTrue);
       await expectLater(
@@ -150,12 +166,13 @@ void main() {
         ),
         throwsException,
       );
-      await data.updatePeriodArchive(
+      await withNotifications.updatePeriodArchive(
         archived,
         false,
         'Corrección administrativa',
       );
       expect((await academic.load()).activePeriod!.archived, isFalse);
+      expect(notificationStates, [true, false]);
       expect((await organization.activities(id)).single.title, 'Laboratorio');
     },
   );

@@ -96,10 +96,11 @@ class _StagingDatabase extends AtlasDatabase {
 }
 
 class ContinuityRepository {
-  ContinuityRepository(this._db, this.blobs, this._root);
+  ContinuityRepository(this._db, this.blobs, this._root, {this.onPeriodChange});
   final AtlasDatabase _db;
   final BlobStore blobs;
   final Directory _root;
+  final Future<void> Function()? onPeriodChange;
 
   static const maxZipBytes = 256 * 1024 * 1024;
   static const maxDataBytes = 8 * 1024 * 1024;
@@ -620,27 +621,30 @@ class ContinuityRepository {
     Period period,
     bool archive,
     String explanation,
-  ) => _db.transaction(() async {
-    final reason = requiredText(explanation, 'el motivo');
-    final now = DateTime.now().toUtc().toIso8601String();
-    final changed = await _db.customUpdate(
-      '''
+  ) async {
+    await _db.transaction(() async {
+      final reason = requiredText(explanation, 'el motivo');
+      final now = DateTime.now().toUtc().toIso8601String();
+      final changed = await _db.customUpdate(
+        '''
       UPDATE periods SET archived_at = ?, updated_at = ?
       WHERE id = ? AND (archived_at IS NULL) = ?
     ''',
-      variables: [
-        Variable(archive ? now : null),
-        Variable(now),
-        Variable(period.id),
-        Variable(archive ? 1 : 0),
-      ],
-    );
-    if (changed != 1) {
-      throw const AcademicInputException('El período ya cambió de estado.');
-    }
-    await _db.customStatement(
-      'INSERT INTO period_changes (period_id, action, reason, created_at) VALUES (?, ?, ?, ?)',
-      [period.id, archive ? 'archived' : 'reopened', reason, now],
-    );
-  });
+        variables: [
+          Variable(archive ? now : null),
+          Variable(now),
+          Variable(period.id),
+          Variable(archive ? 1 : 0),
+        ],
+      );
+      if (changed != 1) {
+        throw const AcademicInputException('El período ya cambió de estado.');
+      }
+      await _db.customStatement(
+        'INSERT INTO period_changes (period_id, action, reason, created_at) VALUES (?, ?, ?, ?)',
+        [period.id, archive ? 'archived' : 'reopened', reason, now],
+      );
+    });
+    await onPeriodChange?.call();
+  }
 }
