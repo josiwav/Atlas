@@ -21,11 +21,16 @@ que se conservaron los registros vigentes y el ZIP previo.
 | T07–T10/T12/T26 | Oráculos de notas, cero, pendientes, recuperación informativa y conservación de la versión anterior | Revisión del flujo con usuario |
 | T13/T14/T23 | Deduplicación, vínculo múltiple, adjunto de bandeja y fuente PROOF versionada | Selector y visor en ambos sistemas |
 | T21/T37 | Tema oscuro persistente y prueba de pantalla estrecha con texto al doble | Lectores de pantalla y revisión visual en ambas plataformas |
-| T29 | Build y arranque API 29 en 0.6.0, ejecución 49595146561 | Resultado del candidato actual |
+| T29 | Manifiesto mínimo 29, arranque y recorrido integral de beta `f7f6fdd` en API 29 | Prueba en dispositivo físico |
 | T30 | Build de simulador y deployment target 15.0 en 0.6.0 | Resultado del candidato y ejecución en iOS 15 |
 | T31/T33 | Adaptador de prueba de permisos, cancelación, reprogramación, recurrencias y DST | Notificación efectiva, denegación y revocación en móvil |
 | T34/T35/T36 | Migración, rollback, ZIP válido y corrupto, interrupción del proceso de restauración en Linux | Corpus ampliado y repetición en móvil con almacenamiento limitado |
 | T39 | CSV con escaping y mitigación de fórmulas, archivos con nombres Unicode | Abrir la exportación con aplicaciones móviles |
+
+El job Android de `f7f6fdd` creó el artefacto `atlas-android-debug`
+y aprobó el recorrido integral en Android 10. El artefacto incluye
+el APK comprobado y la captura de arranque.
+[GitHub Actions](https://github.com/josiwav/Atlas/actions/runs/49599841642)
 
 ## Comandos reproducibles
 

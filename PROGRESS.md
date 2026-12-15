@@ -51,7 +51,10 @@ dependencias Maven del motor de Flutter en `storage.googleapis.com` devuelve
 en Android API 29 y un build/arranque de iOS en el simulador de macOS.
 El corte 0.6.0 (run 49595146561) compiló y mostró la pantalla inicial en
 Android API 29. El mismo corte compiló para simulador iOS e informó destino
-mínimo 15.0. La aceptación mediante ejecución en iOS 15 sigue pendiente.
+mínimo 15.0. La beta en `f7f6fdd` pasó la inspección del manifiesto, el arranque y el
+recorrido integral en API 29. Se generó el APK de depuración en la
+[ejecución 49599841642](https://github.com/josiwav/Atlas/actions/runs/49599841642).
+La aceptación mediante ejecución en iOS 15 sigue pendiente.
 
 El siguiente paso es confirmar la compilación y el recorrido integral de beta en
 Android API 29 e iOS, resolver cualquier fallo y registrar la evidencia.
