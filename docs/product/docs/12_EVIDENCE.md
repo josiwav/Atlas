@@ -1,0 +1,23 @@
+# Evidencia, fuentes y límites
+## Fuentes del proyecto (incluidas sin modificación)
+- `reference/ATLAS_CONTEXTO_COMPARTIDO_v2.0.0.md`: base de 16 módulos A01–A16, 8 historias A-M y 22 casos T, mejoras P-MJ01–10 y T23–28 candidatos, gobernanza y decisiones D-01–15. `reference/ATLAS_Contexto_Maestro_IA.zip` es histórico. No seguir su prompt anterior.
+- `reference/INV-001_Necesidades_Competencia_Diferenciacion_v0.1.md`: revisión documental exploratoria de E01–07 y C01–10; no instalaciones, entrevistas o benchmarks. Hallazgo: competidores resuelven funciones individuales y combinaciones; oportunidad de flujo integrado, no exclusividad. Mantener flexibilidad académica y contrastar PROOF/continuidad con usuarios. No se reauditaron todas sus fuentes en esta entrega.
+- `reference/UX-001_Auditoria_y_concepto_ATLAS_v0.1.md`: diez riesgos, navegación N-A/N-C, wireframes, tres direcciones de identidad, tokens/contrastes y criterios AC-UX01–09; sin prototipo real ni prueba de usuarios en ese informe. El prototipo y marca de este ZIP son materialización de Dirección (no entrega adicional de IA UX/UI), con adaptación Android/iOS.
+
+## Revisión técnica focalizada realizada por Dirección (15/12/2026)
+| ID | Fuente primaria / URL | Hallazgo y límite |
+|---|---|---|
+| TEC01 | Flutter supported deployment platforms — https://docs.flutter.dev/reference/supported-platforms | Matriz 3.50: Android API24–37, iOS15–27; no garantiza plugins ni app. Android 10=29. |
+| TEC02 | Flutter release notes — https://docs.flutter.dev/release/release-notes ; manual https://docs.flutter.dev/install/manual | 3.50.0 listada como stable; patch exacto se resuelve en entorno y se fija, no por suposición. |
+| TEC03 | Flutter setup iOS — https://docs.flutter.dev/platform-integration/ios/setup ; release https://docs.flutter.dev/deployment/ios | Xcode para build y simulador/dispositivo; sección deployment menciona iOS13, usar matriz de versión y Xcode (TEC01/06) para piso15. |
+| TEC04 | Google Play target API — https://developer.android.com/google/play/requirements/target-sdk | Android 10 API29; desde 31/08/2026 nuevas apps/updates target API36+ según página. Revalidar antes de store; minSdk distinto. |
+| TEC05 | Apple SDK requirements — https://developer.apple.com/support/upcoming-requirements/requirement-20260428a | Desde 28/04/2026 App Store Connect exige Xcode26+/SDK iOS26+; no implica mínimo de usuario iOS26. |
+| TEC06 | Apple Xcode requirements — https://developer.apple.com/xcode/system-requirements/ | Deployment targets de Xcode estables documentados incluyen iOS15; runtimes/device support son distintos. No beta, elegir versión compatible real. |
+| TEC07 | Flutter architecture recommendations — https://docs.flutter.dev/app-architecture/recommendations | Separar UI/datos, repositorios, ViewModels, DI; dominio para lógica compleja. Elegir herramientas mínimas. |
+| TEC08 | Drift — https://pub.dev/packages/drift ; https://pub.dev/documentation/drift_flutter/latest/ | SQLite reactivo, transacciones/migraciones y soporte declarado Android/iOS; compilar y revisar licencias/transitivos. |
+| TEC09 | Flutter file_selector — https://pub.dev/packages/file_selector ; path_provider https://pub.dev/packages/path_provider | Selección y directorios nativos; file_selector no elige destino de guardado en móvil. Export requiere adaptador/hoja compartir y PoC. |
+| TEC10 | Flutter local notifications — https://pub.dev/packages/flutter_local_notifications ; Android https://developer.android.com/about/versions/14/changes/schedule-exact-alarms ; Apple https://developer.apple.com/documentation/UserNotifications/asking-permission-to-use-notifications | Permisos y alarmas limitados; no garantía exacta. Validar versión, permisos y dispositivo. |
+| TEC11 | GitHub hosted runners — https://docs.github.com/en/actions/reference/runners/github-hosted-runners | Runners Linux/macOS y costos/cuotas según cuenta/visibilidad; no asumir disponibles ni gratuitos en privado. |
+| TEC12 | Flutter Android deployment — https://docs.flutter.dev/deployment/android | APK/AAB y variantes; firma/publicación separadas. |
+
+Las fuentes son documentación oficial/proveedor; fechas de consulta 15/12/2026, pueden cambiar. Esta revisión no es un benchmark ni selección de versiones probada. Consultar documentación vigente cuando Codex ejecute TASK-000 y registrar URLs/versions/licencias. UX-001 aporta referencias WCAG 2.2/WCAG2ICT/Android/Microsoft; en iOS probar VoiceOver y Dynamic Type/escala, no afirmar certificación. No hay entrevistas, mercado validado, compatibilidad de app medida, repositorio, SDK, builds ni aprobación de marca confirmados. El alcance técnico/visual es propuesta operativa, no resultado de nuevas IAs especialistas ni autorización de publicación.

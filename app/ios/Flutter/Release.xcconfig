@@ -1,0 +1,3 @@
+#include "Generated.xcconfig"
+
+ATLAS_BUNDLE_VERSION = 1.0.0

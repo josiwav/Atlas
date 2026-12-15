@@ -1,0 +1,170 @@
+name: Mobile checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_ios:
+        description: Build the unsigned iOS simulator app on macOS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.kts
+            app/android/gradle/wrapper/gradle-wrapper.properties
+            app/pubspec.lock
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+          cache: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
+      - run: flutter --version
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test tool
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - name: Preflight regression tests
+        working-directory: tool/preflight
+        run: |
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Build Android debug APK
+        shell: bash
+        run: |
+          if ! flutter build apk --debug --no-pub 2>&1 | tee "$RUNNER_TEMP/atlas-android-build.log"; then
+            reason=$(awk '/^\* What went wrong:/{collect=1; next} collect && /^$/{exit} collect {print}' "$RUNNER_TEMP/atlas-android-build.log" | head -c 1200 | tr '\n' ' ')
+            echo "::error::Android build failed. $reason"
+            exit 1
+          fi
+      - name: Preserve the app APK and verify Android platform metadata
+        run: |
+          mkdir -p build/verified
+          cp build/app/outputs/flutter-apk/app-debug.apk build/verified/atlas-debug.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$aapt" dump badging build/verified/atlas-debug.apk > build/verified/manifest-summary.txt
+          grep -Fx "sdkVersion:'29'" build/verified/manifest-summary.txt
+          grep -Ex "targetSdkVersion:'(36|37)'" build/verified/manifest-summary.txt
+          if "$aapt" dump permissions build/verified/atlas-debug.apk | grep -E 'android.permission.READ_(MEDIA_|EXTERNAL_STORAGE)'; then
+            echo "::error::The app declares broad storage permissions."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: atlas-android-debug
+          path: app/build/verified/atlas-debug.apk
+          if-no-files-found: error
+      - name: Enable emulator access on the GitHub runner
+        run: |
+          printf 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"\n' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        name: Start ATLAS on Android 10 (API 29)
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: >-
+            bash .github/smoke/android.sh &&
+            (cd app && flutter test --no-pub integration_test/atlas_mobile_test.dart
+            -d emulator-5554 --reporter expanded)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: atlas-android-api29-screenshot
+          path: app/build/atlas-android-api29.png
+          if-no-files-found: error
+
+  ios:
+    if: github.event_name == 'pull_request' || inputs.build_ios
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+          cache: true
+      - run: xcodebuild -version
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --no-pub
+      - run: flutter build ios --simulator --debug --no-codesign --no-pub
+      - name: Check the iOS deployment target
+        run: |
+          minimum=$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' build/ios/iphonesimulator/Runner.app/Info.plist)
+          test "$minimum" = 15.0
+      - name: Package the unsigned simulator app
+        run: ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app build/atlas-ios-simulator.zip
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: atlas-ios-simulator-app
+          path: app/build/atlas-ios-simulator.zip
+          if-no-files-found: error
+      - name: Boot an available iPhone simulator
+        timeout-minutes: 8
+        run: |
+          available=$(xcrun simctl list devices available --json)
+          selected=$(jq -c '
+            [.devices | to_entries[]
+              | select(.key | contains("SimRuntime.iOS-"))
+              | .key as $runtime | .value[]
+              | select(.name | startswith("iPhone"))
+              | {udid,name,state,runtime:$runtime}]
+            | sort_by((.state == "Booted"), .runtime)
+            | last // empty
+          ' <<< "$available")
+          test -n "$selected"
+          simulator=$(jq -r '.udid' <<< "$selected")
+          runtime=$(jq -r '.runtime | split(".iOS-") | last' <<< "$selected")
+          echo "ATLAS_SIMULATOR=$simulator" >> "$GITHUB_ENV"
+          echo "ATLAS_SIMULATOR_RUNTIME=$runtime" >> "$GITHUB_ENV"
+          echo "::notice::Selected $(jq -r '.name' <<< "$selected") with iOS $runtime"
+          xcrun simctl bootstatus "$simulator" -b
+      - name: Install and launch the beta on iOS
+        timeout-minutes: 3
+        run: |
+          xcrun simctl install "$ATLAS_SIMULATOR" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$ATLAS_SIMULATOR" com.example.atlas
+          printf '%s\n' "$ATLAS_SIMULATOR_RUNTIME" > build/atlas-ios-runtime.txt
+          xcrun simctl io "$ATLAS_SIMULATOR" screenshot build/atlas-ios.png
+      - name: Run the complete academic journey on iOS
+        timeout-minutes: 12
+        run: flutter test --no-pub integration_test/atlas_mobile_test.dart -d "$ATLAS_SIMULATOR" --reporter expanded
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: atlas-ios-simulator-screenshot
+          path: |
+            app/build/atlas-ios.png
+            app/build/atlas-ios-runtime.txt
+          if-no-files-found: error
