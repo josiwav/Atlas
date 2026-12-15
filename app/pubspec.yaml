@@ -1,0 +1,21 @@
+name: atlas
+description: Organiza y conserva tu recorrido académico.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  drift: 2.36.0
+  path: 1.9.1
+  path_provider: 2.1.6
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 6.0.0
+  sqlite3: 3.5.2
+flutter:
+  uses-material-design: true

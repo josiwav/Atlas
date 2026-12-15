@@ -1,0 +1,18 @@
+# Backlog
+
+| Tarea | Hito | Estado |
+| --- | --- | --- |
+| TASK-000 | Preflight y prueba de concepto | En curso |
+| TASK-001 | 0.1.0 Foundation | En curso |
+| TASK-002 | 0.2.0 Academic Core | Pendiente |
+| TASK-003 | 0.3.0 Organization | Pendiente |
+| TASK-004 | 0.4.0 Performance | Pendiente |
+| TASK-005 | 0.5.0 Knowledge | Pendiente |
+| TASK-006 | 0.6.0 Continuity | Pendiente |
+| TASK-007 | 0.7.0 Experience | Pendiente |
+| TASK-008 | 1.0.0-beta.1 y estabilización de 1.0.0-rc.1 | Pendiente |
+| TASK-009 | Primera estable 1.0.0 tras aceptación | Pendiente |
+
+El [plan de pruebas](docs/product/docs/10_TEST_PLAN.md) conserva la matriz y
+los requisitos por hito. Se requiere evidencia de plataforma antes de
+aceptar la compatibilidad con los mínimos.
