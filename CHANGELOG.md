@@ -1,6 +1,12 @@
 # Cambios
 
-## En desarrollo · 0.2.0
+## En desarrollo · 0.3.0
+
+- Agenda semanal, recurrencia, excepciones individuales y solapamientos.
+- Actividades fechadas o sin fecha, subtareas, estados de trabajo, registro local
+  de entregas/devoluciones y clasificación de capturas de texto.
+
+## 0.2.0 · Núcleo académico
 
 - Perfil local, configuración con borrador recuperable y períodos flexibles.
 - Materias reutilizables entre períodos, intentos históricos y preferencias de

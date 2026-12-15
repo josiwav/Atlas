@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:atlas/core/storage/atlas_database.dart';
 import 'package:atlas/features/academic/academic_repository.dart';
+import 'package:atlas/features/organization/organization_repository.dart';
 import 'package:drift/native.dart';
 import 'package:atlas/features/settings/settings_repository.dart';
 import 'package:atlas/main.dart';
@@ -75,7 +76,11 @@ void main() {
     final database = AtlasDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     await tester.pumpWidget(
-      AtlasApp(settings: settings, academic: AcademicRepository(database)),
+      AtlasApp(
+        settings: settings,
+        academic: AcademicRepository(database),
+        organization: OrganizationRepository(database),
+      ),
     );
     await tester.tap(find.byTooltip('Apariencia'));
     await tester.pumpAndSettle();

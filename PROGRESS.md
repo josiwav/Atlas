@@ -12,15 +12,21 @@ Rama de trabajo: `feat/atlas-mobile`, basada en el commit `95d23fec` de
 - TASK-002 con pruebas aprobadas en Linux. Perfil, programas y períodos
   editables, borrador de configuración, historial de intentos y preferencias
   de estudio. El cambio de contexto conserva los datos y separa los programas.
+- TASK-003 parcial. Inicio, calendario semanal con excepciones, actividades,
+  subtareas, historial de entrega y bandeja de texto funcionan con SQLite.
+  Quedan por validar recordatorios, edición de series desde una fecha y
+  el comportamiento móvil.
 - La imagen de desarrollo de Cirrus Labs contiene Flutter 3.44.0, Dart 3.12.0,
   JDK 21 y Android SDK 36. El commit Flutter coincide con el tag oficial.
 - El proxy de esta instancia devuelve HTTP 403 al host de artefactos
   `storage.googleapis.com`. El borrador del entorno incluye una propuesta de
   acceso para instalar el SDK oficial. Linux carece de Xcode y de `/dev/kvm`.
 
-El PoC aprobó 4 pruebas y la aplicación aprobó 5. Análisis estático sin
-incidencias. Gradle resolvió el proxy y empezó a instalar NDK 28.2 para
-compilar Android. La aceptación de los mínimos sigue pendiente.
+El PoC aprobó 4 pruebas y la aplicación aprobó 8. Análisis estático sin
+incidencias. Gradle instaló NDK 28.2 y Android SDK 35, pero el acceso a las
+dependencias Maven del motor de Flutter en `storage.googleapis.com` devuelve
+403. El PR borrador #1 permite comprobar la compilación en GitHub Actions.
+La aceptación de los mínimos sigue pendiente.
 
-Siguiente paso: verificar el APK e integrar las vistas de agenda, actividades
-y bandeja de TASK-003.
+Siguiente paso: completar las partes pendientes de TASK-003, validar el APK
+y probar el cálculo exacto y el historial de evaluaciones de TASK-004.

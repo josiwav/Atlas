@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
 
 import 'core/storage/atlas_database.dart';
 import 'core/theme/atlas_theme.dart';
 import 'features/academic/academic_repository.dart';
 import 'features/academic/academic_screen.dart';
+import 'features/organization/organization_repository.dart';
+import 'features/organization/organization_screen.dart';
 import 'features/settings/settings_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  tzdata.initializeTimeZones();
   runApp(const AtlasBootstrap());
 }
 
@@ -52,6 +56,7 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
           return AtlasApp(
             settings: LocalSettingsRepository(database),
             academic: AcademicRepository(database),
+            organization: OrganizationRepository(database),
           );
         }
         return MaterialApp(
@@ -94,10 +99,16 @@ class _AtlasBootstrapState extends State<AtlasBootstrap> {
 }
 
 class AtlasApp extends StatefulWidget {
-  const AtlasApp({super.key, required this.settings, required this.academic});
+  const AtlasApp({
+    super.key,
+    required this.settings,
+    required this.academic,
+    required this.organization,
+  });
 
   final SettingsRepository settings;
   final AcademicRepository academic;
+  final OrganizationRepository organization;
 
   @override
   State<AtlasApp> createState() => _AtlasAppState();
@@ -128,8 +139,9 @@ class _AtlasAppState extends State<AtlasApp> {
           darkTheme: atlasTheme(Brightness.dark),
           themeMode: ThemeMode.values.byName(theme.name),
           home: Builder(
-            builder: (context) => AcademicScreen(
-              repository: widget.academic,
+            builder: (context) => _MobileNavigation(
+              academic: widget.academic,
+              organization: widget.organization,
               onSettings: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) =>
@@ -140,6 +152,60 @@ class _AtlasAppState extends State<AtlasApp> {
           ),
         );
       },
+    );
+  }
+}
+
+class _MobileNavigation extends StatefulWidget {
+  const _MobileNavigation({
+    required this.academic,
+    required this.organization,
+    required this.onSettings,
+  });
+
+  final AcademicRepository academic;
+  final OrganizationRepository organization;
+  final VoidCallback onSettings;
+
+  @override
+  State<_MobileNavigation> createState() => _MobileNavigationState();
+}
+
+class _MobileNavigationState extends State<_MobileNavigation> {
+  int destination = 2;
+
+  @override
+  Widget build(BuildContext context) {
+    const destinations = [
+      NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Inicio'),
+      NavigationDestination(
+        icon: Icon(Icons.calendar_month_outlined),
+        label: 'Agenda',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.school_outlined),
+        label: 'Materias',
+      ),
+    ];
+    final body = switch (destination) {
+      0 || 1 => OrganizationScreen(
+        key: ValueKey(destination),
+        academic: widget.academic,
+        repository: widget.organization,
+        home: destination == 0,
+      ),
+      _ => AcademicScreen(
+        repository: widget.academic,
+        onSettings: widget.onSettings,
+      ),
+    };
+    return Scaffold(
+      body: body,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: destination,
+        onDestinationSelected: (index) => setState(() => destination = index),
+        destinations: destinations,
+      ),
     );
   }
 }

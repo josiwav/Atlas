@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../features/academic/academic_schema.dart';
+import '../../features/organization/organization_schema.dart';
 
 class AtlasDatabase extends GeneratedDatabase {
   AtlasDatabase(super.executor);
@@ -26,7 +27,7 @@ class AtlasDatabase extends GeneratedDatabase {
   );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -44,6 +45,7 @@ class AtlasDatabase extends GeneratedDatabase {
       ''');
       await customStatement('INSERT INTO settings (id) VALUES (1)');
       await createAcademicSchema(this);
+      await createOrganizationSchema(this);
     }),
     onUpgrade: (_, from, to) => transaction(() async {
       if (from == 1) {
@@ -53,6 +55,9 @@ class AtlasDatabase extends GeneratedDatabase {
       }
       if (from < 3) {
         await createAcademicSchema(this);
+      }
+      if (from < 4) {
+        await createOrganizationSchema(this);
       }
     }),
   );
